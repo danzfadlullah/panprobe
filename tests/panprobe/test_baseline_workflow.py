@@ -37,6 +37,7 @@ class BaselineWorkflowTests(unittest.TestCase):
         self.assertIn("actions/setup-java@", rendered_steps)
         self.assertIn("17", rendered_steps)
         self.assertNotIn("android-actions/setup-android@", rendered_steps)
+        self.assertIn("cmdline-tools/16.0/bin", rendered_steps)
         self.assertIn("yes | sdkmanager --licenses", rendered_steps)
         self.assertIn("platforms;android-36", rendered_steps)
         self.assertIn("build-tools;36.0.0", rendered_steps)
