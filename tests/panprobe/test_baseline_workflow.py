@@ -37,6 +37,8 @@ class BaselineWorkflowTests(unittest.TestCase):
         self.assertIn("actions/setup-java@", rendered_steps)
         self.assertIn("17", rendered_steps)
         self.assertNotIn("android-actions/setup-android@", rendered_steps)
+        self.assertEqual(job["env"]["ANDROID_HOME"], "${{ github.workspace }}/.android-sdk")
+        self.assertEqual(job["env"]["ANDROID_SDK_ROOT"], "${{ github.workspace }}/.android-sdk")
         self.assertIn("commandlinetools-linux-15859902_latest.zip", rendered_steps)
         self.assertIn("4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583", rendered_steps)
         self.assertIn('mkdir -p "$ANDROID_HOME/cmdline-tools/latest"', rendered_steps)
