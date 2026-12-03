@@ -26,15 +26,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Add Android command-line tools to PATH
-        run: echo "$ANDROID_HOME/cmdline-tools/16.0/bin" >> "$GITHUB_PATH"
-
       - name: Accept Android SDK licenses and install build packages
         run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          test -x "$sdkmanager"
           set +o pipefail
-          yes | sdkmanager --licenses
+          yes | "$sdkmanager" --licenses
           set -o pipefail
-          sdkmanager --install \
+          "$sdkmanager" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;29.0.14206865" \
