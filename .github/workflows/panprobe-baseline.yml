@@ -1,0 +1,55 @@
+name: PanProbe baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/dxvm-backend
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Build baseline APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Install workflow-test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/panprobe-test-venv"
+          "$RUNNER_TEMP/panprobe-test-venv/bin/pip" install --disable-pip-version-check PyYAML==6.0.2
+
+      - name: Check workflow contract
+        run: |
+          "$RUNNER_TEMP/panprobe-test-venv/bin/python" tests/panprobe/test_baseline_workflow.py
+
+      - name: Build PanProbe baseline APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload baseline APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: panprobe-baseline-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
