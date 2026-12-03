@@ -14,8 +14,8 @@ jobs:
     name: Build baseline APK
     runs-on: ubuntu-24.04
     env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: ${{ runner.temp }}/android-sdk
+      ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,8 +28,21 @@ jobs:
 
       - name: Accept Android SDK licenses and install build packages
         run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          tools_zip="$RUNNER_TEMP/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --location --silent --show-error \
+            "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" \
+            --output "$tools_zip"
+          printf '%s  %s\n' \
+            "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583" \
+            "$tools_zip" | sha256sum --check --status
+
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          unzip -q "$tools_zip" -d "$RUNNER_TEMP/android-cmdline-tools"
+          mv "$RUNNER_TEMP/android-cmdline-tools/cmdline-tools/"* \
+            "$ANDROID_HOME/cmdline-tools/latest/"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$sdkmanager"
+
           set +o pipefail
           yes | "$sdkmanager" --licenses
           set -o pipefail
