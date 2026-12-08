@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 class RunnerPreloadTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(prefix="panprobe-runner-", dir="/tmp/opencode")
+        cls.temp = tempfile.TemporaryDirectory(prefix="panprobe-runner-")
         cls.work = pathlib.Path(cls.temp.name)
         cls.runner = cls.work / "runner"
         subprocess.run(
