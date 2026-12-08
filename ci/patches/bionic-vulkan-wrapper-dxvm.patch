@@ -586,3 +586,25 @@ index afd6bfd..53d4e0d 100644
  #  ifdef _WIN32
     /* MSVC/MinGW qsort_s takes "arg" after the comparison function and it
      * pass the "arg" before the elements.
+diff --git a/src/compiler/spirv/spirv_to_nir.c b/src/compiler/spirv/spirv_to_nir.c
+index 2afdc55..9c90f26 100644
+--- a/src/compiler/spirv/spirv_to_nir.c
++++ b/src/compiler/spirv/spirv_to_nir.c
+@@ -363,7 +363,7 @@ _vtn_fail(struct vtn_builder *b, const char *file, unsigned line,
+                file, line, fmt, args);
+    va_end(args);
+ 
+-   const char *dump_path = secure_getenv("MESA_SPIRV_FAIL_DUMP_PATH");
++   const char *dump_path = getenv("MESA_SPIRV_FAIL_DUMP_PATH");
+    if (dump_path)
+       vtn_dump_shader(b, dump_path, "fail");
+ 
+@@ -6833,7 +6833,7 @@ spirv_to_nir(const uint32_t *words, size_t word_count,
+       return NULL;
+    }
+ 
+-   const char *dump_path = secure_getenv("MESA_SPIRV_DUMP_PATH");
++   const char *dump_path = getenv("MESA_SPIRV_DUMP_PATH");
+    if (dump_path)
+       vtn_dump_shader(b, dump_path, "spirv");
+ 
