@@ -582,7 +582,7 @@ index afd6bfd..53d4e0d 100644
     };
     qsort_r(base, nmemb, size, &data, util_qsort_adapter);
 -#elif HAVE_QSORT_S
-+#elif HAVE_QSORT_S && !defined(__cplusplus)
++#elif HAVE_QSORT_S && !defined(__cplusplus) && !DETECT_OS_ANDROID
  #  ifdef _WIN32
     /* MSVC/MinGW qsort_s takes "arg" after the comparison function and it
      * pass the "arg" before the elements.
