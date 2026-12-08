@@ -45,20 +45,23 @@ PY
   git -C "$WORK/src" init -q "$destination"
   git -C "$WORK/src/$destination" remote add origin "$url"
   git -C "$WORK/src/$destination" fetch --depth=1 origin "$revision" || true
-  git -C "$WORK/src/$destination" checkout --detach FETCH_HEAD || true
+  git -C "$WORK/src/$destination" checkout --detach "$revision" || true
   actual="$(git -C "$WORK/src/$destination" rev-parse HEAD 2>/dev/null || echo none)"
-  if [ "$actual" != "$revision" ]; then
+  # The pin may name an annotated tag object rather than its commit
+  # (libdrm's pin does); compare against the peeled commit.
+  expected="$(git -C "$WORK/src/$destination" rev-parse "$revision^{commit}" 2>/dev/null || echo "$revision")"
+  if [ "$actual" != "$expected" ]; then
     # Some hosts (e.g. gitlab.freedesktop.org) refuse arbitrary-SHA
-    # fetches and hand back a branch tip instead, while FETCH_HEAD
-    # still records the requested revision. Fall back to a full
+    # fetches and hand back a branch tip instead. Fall back to a full
     # fetch and check the pinned revision out of history.
-    echo "SHA fetch for $key landed on $actual, not $revision; fetching full history"
+    echo "SHA fetch for $key landed on $actual, expected $expected; fetching full history"
     git -C "$WORK/src/$destination" fetch origin
     git -C "$WORK/src/$destination" checkout --detach "$revision"
     actual="$(git -C "$WORK/src/$destination" rev-parse HEAD)"
+    expected="$(git -C "$WORK/src/$destination" rev-parse "$revision^{commit}")"
   fi
   echo "checked out $key @ $actual"
-  test "$actual" = "$revision"
+  test "$actual" = "$expected"
 }
 
 checkout_source dxvm DXVM
