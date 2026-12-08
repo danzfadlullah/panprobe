@@ -252,8 +252,12 @@ if patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
      < "$ROOT/ci/patches/dxvm-android-build-compat.patch" >/dev/null 2>&1; then
   patch -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
     < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
-else
+elif patch --dry-run -R -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
+     < "$ROOT/ci/patches/dxvm-android-build-compat.patch" >/dev/null 2>&1; then
   echo "DXVM compat patch already applied (cached tree), skipping"
+else
+  echo "DXVM compat patch neither applies cleanly nor is already applied; failing"
+  exit 1
 fi
 rm -rf "$WORK/src/mesa/src/vulkan/dxvm"
 cp -a "$WORK/src/DXVM/src/vulkan/dxvm" "$WORK/src/mesa/src/vulkan/dxvm"
@@ -291,7 +295,7 @@ meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mod
   -Dgles1=false -Dgles2=false -Dvulkan-layers= -Dtools= \
   -Dplatforms=android -Dandroid-stub=true \
   -Dandroid-libbacktrace=disabled -Dplatform-sdk-version=33 \
-  -Dllvm=false -Dpanfrost-rust=false -Dgallium-rusticl=false \
+  -Dllvm=false -Dgallium-rusticl=false \
   -Dshader-cache=false -Db_lundef=false -Ddxvm-patched-spirv-tools=true
 fi
 echo "=== stage: mesa ninja wrapper (elapsed ${SECONDS}s) ==="
