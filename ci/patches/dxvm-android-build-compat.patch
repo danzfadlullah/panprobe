@@ -1,0 +1,305 @@
+--- a/artifacts.cpp
++++ b/artifacts.cpp
+@@ -103,7 +103,7 @@
+         .offset = src_wbuf->memoryOffset,
+         .size = VK_WHOLE_SIZE,
+     };
+-    result = WCHECK(MapMemory2((VkDevice) device, &mapInfoSrc, &srcData));
++    result = WCHECK(MapMemory2KHR((VkDevice) device, &mapInfoSrc, &srcData));
+     if (result != VK_SUCCESS) {
+         WLOGE("Failed to map srcBuffer memory: %d", result);
+         return;
+@@ -122,7 +122,7 @@
+         .offset = dst_wbuf->memoryOffset,
+         .size = VK_WHOLE_SIZE,
+     };
+-    result = WCHECK(MapMemory2((VkDevice) device, &mapInfoDst, &dstData));
++    result = WCHECK(MapMemory2KHR((VkDevice) device, &mapInfoDst, &dstData));
+     if (result != VK_SUCCESS) {
+         WLOGE("Failed to map dstBuffer memory: %d", result);
+         return;
+@@ -208,7 +208,7 @@
+         .offset = src_wbuf->memoryOffset,
+         .size = VK_WHOLE_SIZE,
+     };
+-    result = WCHECK(MapMemory2((VkDevice) device, &mapInfoSrc, &srcData));
++    result = WCHECK(MapMemory2KHR((VkDevice) device, &mapInfoSrc, &srcData));
+     if (result != VK_SUCCESS) {
+         WLOGE("Failed to map srcBuffer memory: %d", result);
+         return;
+--- a/dxvm_compat.c
++++ b/dxvm_compat.c
+@@ -220,9 +220,9 @@
+          wdev, &temp, VkAttachmentDescription2, ci->attachmentCount,
+          ci->pAttachments);
+       for (uint32_t i = 0; i < ci->attachmentCount; i++) {
+-         atts[i].loadOp = atts[i].loadOp == VK_ATTACHMENT_LOAD_OP_NONE ?
++         atts[i].loadOp = atts[i].loadOp == VK_ATTACHMENT_LOAD_OP_NONE_KHR ?
+                           VK_ATTACHMENT_LOAD_OP_DONT_CARE : atts[i].loadOp;
+-         atts[i].stencilLoadOp = atts[i].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_NONE ?
++         atts[i].stencilLoadOp = atts[i].stencilLoadOp == VK_ATTACHMENT_LOAD_OP_NONE_KHR ?
+                                  VK_ATTACHMENT_LOAD_OP_DONT_CARE : atts[i].stencilLoadOp;
+          atts[i].storeOp = atts[i].storeOp == VK_ATTACHMENT_STORE_OP_NONE ?
+                            VK_ATTACHMENT_STORE_OP_DONT_CARE : atts[i].storeOp;
+@@ -263,7 +263,7 @@
+    if (info->pStencilAttachment)
+       atts[n++] = *info->pStencilAttachment;
+    for (uint32_t i = 0; i < n; i++) {
+-      atts[i].loadOp = atts[i].loadOp == VK_ATTACHMENT_LOAD_OP_NONE ?
++      atts[i].loadOp = atts[i].loadOp == VK_ATTACHMENT_LOAD_OP_NONE_KHR ?
+                        VK_ATTACHMENT_LOAD_OP_DONT_CARE : atts[i].loadOp;
+       atts[i].storeOp = atts[i].storeOp == VK_ATTACHMENT_STORE_OP_NONE ?
+                         VK_ATTACHMENT_STORE_OP_DONT_CARE : atts[i].storeOp;
+--- a/dxvm_debug.c
++++ b/dxvm_debug.c
+@@ -339,7 +339,7 @@
+         CMD(GetBufferMemoryRequirements2);
+         CMD(GetBufferMemoryRequirements);
+         CMD(AllocateMemory);
+-        CMD(MapMemory2);
++        CMD(MapMemory2KHR);
+         CMD(UnmapMemory);
+     }
+ 
+--- a/dxvm_device.c
++++ b/dxvm_device.c
+@@ -75,7 +75,6 @@
+    .KHR_maintenance5 = true,
+    .KHR_maintenance6 = true,
+    .KHR_load_store_op_none = true,
+-   .KHR_robustness2 = true,
+    .EXT_robustness2 = true,
+    .EXT_depth_clip_enable = true,
+ };
+@@ -479,7 +478,7 @@
+  * requiresDedicatedAllocation is left untouched. */
+ static void clear_dedicated_preference(VkMemoryRequirements2* pMemoryRequirements)
+ {
+-   vk_foreach_struct(_stype, pnext, pMemoryRequirements->pNext) {
++   vk_foreach_struct_3(_stype, pnext, pMemoryRequirements->pNext) {
+       if (((const VkBaseInStructure *) pnext)->sType == VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS) {
+          VkMemoryDedicatedRequirements* d = (VkMemoryDedicatedRequirements*) pnext;
+          if (!d->requiresDedicatedAllocation) d->prefersDedicatedAllocation = VK_FALSE;
+@@ -927,7 +926,7 @@
+          .offset = 0,
+          .size = sizeof(Bc7Constants),
+       };
+-      VkResult result = WCHECK(MapMemory2(device, &mapInfoSrc, &data));
++      VkResult result = WCHECK(MapMemory2KHR(device, &mapInfoSrc, &data));
+       if (result != VK_SUCCESS) {
+          return result;
+       }
+@@ -952,7 +951,7 @@
+          .offset = 0,
+          .size = sizeof(Bc6Constants),
+       };
+-      VkResult result = WCHECK(MapMemory2(device, &mapInfoSrc, &data));
++      VkResult result = WCHECK(MapMemory2KHR(device, &mapInfoSrc, &data));
+       if (result != VK_SUCCESS) {
+          return result;
+       }
+@@ -1196,7 +1195,7 @@
+       .offset = srcBuffer->memoryOffset,
+       .size = VK_WHOLE_SIZE,
+    }; 
+-   VkResult result = WCHECK(MapMemory2((VkDevice) _device, &mapInfoSrc, &srcData)); 
++   VkResult result = WCHECK(MapMemory2KHR((VkDevice) _device, &mapInfoSrc, &srcData)); 
+    if (result != VK_SUCCESS) {
+       WLOGE("ERROR: Failed to map source buffer memory: %d", result);
+       return result;
+@@ -1210,7 +1209,7 @@
+       .offset = 0,
+       .size = region->imageExtent.width * region->imageExtent.height * get_bc_target_size(_device->physical, in_format),
+    };
+-   result = WCHECK(MapMemory2((VkDevice) _device, &mapInfoDst, &dstData));
++   result = WCHECK(MapMemory2KHR((VkDevice) _device, &mapInfoDst, &dstData));
+    if (result != VK_SUCCESS) {
+       goto final;
+    }
+@@ -1696,7 +1695,7 @@
+          .size = VK_WHOLE_SIZE,
+       };
+       void* srcData;
+-      result = WCHECK(MapMemory2((VkDevice) _device, &mapInfoSrc, &srcData));
++      result = WCHECK(MapMemory2KHR((VkDevice) _device, &mapInfoSrc, &srcData));
+       if (result != VK_SUCCESS) {
+          WLOGE("Failed to map srcBuffer memory: %d", result);
+          return;
+@@ -1710,7 +1709,7 @@
+          .size = VK_WHOLE_SIZE,
+       };
+       void* dstData;
+-      result = WCHECK(MapMemory2((VkDevice) _device, &mapInfoDst, &dstData));
++      result = WCHECK(MapMemory2KHR((VkDevice) _device, &mapInfoDst, &dstData));
+       if (result != VK_SUCCESS) {
+          WLOGE("Failed to map staging buffer memory: %d", result);
+          return;
+@@ -1771,7 +1770,7 @@
+       // Check transcode result
+       if (!transcode_ok) {
+          WLOGE("dxvm_transcode_bcn_to_astc failed for format=%d", wimg->original_format);
+-         WCHECKV(UnmapMemory2((VkDevice) _device, &(VkMemoryUnmapInfoKHR){
++         WCHECKV(UnmapMemory2KHR((VkDevice) _device, &(VkMemoryUnmapInfoKHR){
+             .sType = VK_STRUCTURE_TYPE_MEMORY_UNMAP_INFO_KHR,
+             .memory = stagingBufferMemory,
+          }));
+@@ -1784,7 +1783,7 @@
+       // Unmap the DXVM-owned staging buffer.  The source buffer and its memory
+       // belong to the application (DXVK keeps its own persistent mapping), so
+       // it must not be unmapped here or the application's pointer goes stale.
+-      WCHECKV(UnmapMemory2((VkDevice) _device, &(VkMemoryUnmapInfoKHR){
++      WCHECKV(UnmapMemory2KHR((VkDevice) _device, &(VkMemoryUnmapInfoKHR){
+          .sType = VK_STRUCTURE_TYPE_MEMORY_UNMAP_INFO_KHR,
+          .memory = stagingBufferMemory,
+       }));
+@@ -1883,7 +1882,7 @@
+             .size = VK_WHOLE_SIZE,
+          };
+          void* srcData;
+-         result = WCHECK(MapMemory2((VkDevice) _device, &mapInfoSrc, &srcData));
++         result = WCHECK(MapMemory2KHR((VkDevice) _device, &mapInfoSrc, &srcData));
+          if (result != VK_SUCCESS) {
+             WLOGE("Failed to map srcBuffer memory: %d", result);
+             return;
+@@ -2092,7 +2091,7 @@
+ static VkAttachmentLoadOp
+ dxvm_load_op(VkAttachmentLoadOp op)
+ {
+-   return op == VK_ATTACHMENT_LOAD_OP_NONE ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : op;
++   return op == VK_ATTACHMENT_LOAD_OP_NONE_KHR ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : op;
+ }
+ 
+ static VkAttachmentStoreOp
+@@ -2124,7 +2123,7 @@
+    VkBaseInStructure *head = NULL;
+    VkBaseInStructure *tail = NULL;
+    for (const VkBaseInStructure *item = ci->pNext; item; item = item->pNext) {
+-      size_t item_size = vk_structure_type_size(item->sType);
++      size_t item_size = vk_structure_type_size((const struct VkBaseInStructure *)item);
+       if (item_size == 0)
+          continue;
+       VkBaseInStructure *copy =
+--- a/dxvm_device_memory.c
++++ b/dxvm_device_memory.c
+@@ -15,6 +15,18 @@
+ #define DXVM_UnmapMemory2 VKAPI_ATTR VkResult VKAPI_CALL dxvm_UnmapMemory2
+ #endif
+ 
++// Forward declarations for functions defined later in this file
++VKAPI_ATTR VkResult VKAPI_CALL dxvm_MapMemory2KHR(VkDevice device,
++                           const VkMemoryMapInfoKHR* pMemoryMapInfo,
++                           void** ppData);
++VKAPI_ATTR VkResult VKAPI_CALL dxvm_UnmapMemory2KHR(VkDevice device,
++                             const VkMemoryUnmapInfoKHR* pMemoryUnmapInfo);
++VKAPI_ATTR VkResult VKAPI_CALL dxvm_MapMemory2(VkDevice device,
++                        const VkMemoryMapInfoKHR* pMemoryMapInfo,
++                        void** ppData);
++VKAPI_ATTR VkResult VKAPI_CALL dxvm_UnmapMemory2(VkDevice device,
++                        const VkMemoryUnmapInfoKHR* pMemoryUnmapInfo);
++
+ 
+ #ifdef VK_USE_PLATFORM_ANDROID_KHR
+ #include <android/hardware_buffer.h>
+--- a/dxvm_image.c
++++ b/dxvm_image.c
+@@ -6,7 +6,6 @@
+ #include "vk_dispatch_table.h"
+ #include "vk_extensions.h"
+ #include "vk_util.h"
+-#include "vk_internal_exts.h"
+ #include "dxvm_trampolines.h"
+ #include "dxvm_checks.h"
+ #include <string.h>
+@@ -60,7 +59,7 @@
+          if (item->sType == VK_STRUCTURE_TYPE_WSI_IMAGE_CREATE_INFO_MESA)
+             item_size = sizeof(struct wsi_image_create_info);
+          else
+-            item_size = vk_structure_type_size(item->sType);
++            item_size = vk_structure_type_size((const struct VkBaseInStructure *)item);
+          if (item_size != 0) {
+             VkBaseInStructure *copy =
+                TEMP_ALLOC(device, &temp, VkBaseInStructure, item_size);
+@@ -129,7 +128,7 @@
+       create_info->flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+       view_format = new_format;
+ 
+-      vk_foreach_struct_const(_stype, pnext, create_info->pNext) {
++      vk_foreach_struct_const_3(_stype, pnext, create_info->pNext) {
+          switch ((int32_t)((const VkBaseInStructure *) pnext)->sType) {
+          case VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO:
+             {
+@@ -154,7 +153,7 @@
+       create_info->flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+       view_format = new_format;
+ 
+-      vk_foreach_struct_const(_stype, pnext, create_info->pNext) {
++      vk_foreach_struct_const_3(_stype, pnext, create_info->pNext) {
+          switch ((int32_t)((const VkBaseInStructure *) pnext)->sType) {
+          case VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO:
+             {
+--- a/dxvm_physical_device.c
++++ b/dxvm_physical_device.c
+@@ -474,7 +474,7 @@
+    dxvm_spoof_core_features(pdevice, &pFeatures->features);
+    const bool old_dxvk = dxvm_is_dxvk_1_10_3(pdevice);
+    // Fake select dxvk 1.10.3 mandatory features
+-   vk_foreach_struct(_stype, pnext, pFeatures->pNext) {
++   vk_foreach_struct_3(_stype, pnext, pFeatures->pNext) {
+       switch (((const VkBaseInStructure *) pnext)->sType) {
+          case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT:
+          {
+@@ -562,7 +562,7 @@
+    if (pProperties->properties.limits.maxFragmentDualSrcAttachments < 1)
+       pProperties->properties.limits.maxFragmentDualSrcAttachments = 1;
+ 
+-   vk_foreach_struct(_stype, prop, pProperties->pNext) {
++   vk_foreach_struct_3(_stype, prop, pProperties->pNext) {
+       switch (((const VkBaseInStructure *) prop)->sType) {
+       case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAP_MEMORY_PLACED_PROPERTIES_EXT:
+       {
+@@ -822,7 +822,7 @@
+    //          .exportFromImportedHandleTypes: VkExternalMemoryHandleTypeFlags = 0x201
+    //          .compatibleHandleTypes: VkExternalMemoryHandleTypeFlags = 0x201
+    if (CHECK_FLAG("DISABLE_EXTERNAL_FD")) {
+-      vk_foreach_struct(_stype, pnext, pImageFormatProperties->pNext) {
++      vk_foreach_struct_3(_stype, pnext, pImageFormatProperties->pNext) {
+          if (((const VkBaseInStructure *) pnext)->sType == VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES) {
+             WLOGD("Unsetting VkExternalImageFormatProperties::externalMemoryFeatures");
+             VkExternalImageFormatProperties* obj = (VkExternalImageFormatProperties*) pnext;
+--- a/vk_dxvm_trampolines_gen.py
++++ b/vk_dxvm_trampolines_gen.py
+@@ -155,6 +155,9 @@
+     'DestroySwapchainKHR', 'DestroySurfaceKHR',
+     # Instrument the WSI present path for D3D8/9 diagnosis.
+     'QueuePresentKHR', 'AcquireNextImageKHR',
++    # CUDA extensions (NV vs NVX conflict; NVX is in dispatch table)
++    'CreateCudaModuleNV', 'GetCudaModuleCacheNV', 'CreateCudaFunctionNV',
++    'DestroyCudaModuleNV', 'DestroyCudaFunctionNV', 'CmdCudaLaunchKernelNV',
+ }
+ 
+ TEMPLATE_C = Template(COPYRIGHT + """\
+@@ -301,6 +304,13 @@
+     args = parser.parse_args()
+ 
+     entrypoints = get_entrypoints_from_xml(args.xml_files, args.beta)
++
++    # Filter out CUDA NV entrypoints that conflict with NVX in dispatch table
++    cuda_nv_names = {
++        'CreateCudaModuleNV', 'GetCudaModuleCacheNV', 'CreateCudaFunctionNV',
++        'DestroyCudaModuleNV', 'DestroyCudaFunctionNV', 'CmdCudaLaunchKernelNV',
++    }
++    entrypoints = [e for e in entrypoints if e.name not in cuda_nv_names]
+ 
+     # For outputting entrypoints.h we generate a anv_EntryPoint() prototype
+     # per entry point.
+--- a/meson.build
++++ b/meson.build
+@@ -249,7 +249,7 @@
+   cpp_args: ['-DVK_ENTRY_USE_WEAK'] + (get_option('dxvm-patched-spirv-tools') ? ['-DDXVM_USE_PATCHED_SPIRV_TOOLS'] : []),
+   # XCB/X11 symbols are resolved from the imagefs at runtime; the linker stubs
+   # must still be recorded as DT_NEEDED entries.
+-  link_args: ['-Wl,--no-as-needed', '-L/tmp/opencode/x11-stubs', '-l:libxcb-sync.so'],
++  link_args: ['-Wl,--no-as-needed'],
+   link_with: [dxvm_basisu],
+   dependencies: [dxvm_deps, vulkan_wsi_deps, spirv_tools_deps],
+   gnu_symbol_visibility: 'hidden',

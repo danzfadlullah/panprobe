@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCK="$ROOT/ci/dxvm-sources.lock.json"
+WORK="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/panprobe-dxvm-source"
+BUILD="$WORK/build"
+DEPS_SYSROOT="$WORK/sysroot"
+DEPS="$WORK/dxvm-deps"
+PAYLOAD="$WORK/dxvm-payload"
+OUT="$BUILD-dxvm-android/src/vulkan/dxvm/libvulkan_wrapper.so"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_HOME:-}/ndk/27.0.12077973}"
+
+for tool in git python3 meson ninja readelf patchelf; do
+  command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
+done
+test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || {
+  echo "Android NDK toolchain not found at $NDK" >&2
+  exit 1
+}
+for source_key in dxvm mesa spirv_tools spirv_headers libdrm xcb xau xcb_proto; do
+  python3 - "$LOCK" "$source_key" <<'PY'
+import json, re, sys
+source = json.load(open(sys.argv[1]))["sources"][sys.argv[2]]
+if not re.fullmatch(r"[0-9a-f]{40}", source["revision"]):
+    raise SystemExit(f"source {sys.argv[2]} is not pinned to a commit")
+PY
+done
+
+rm -rf "$WORK"
+mkdir -p "$WORK/src" "$BUILD" "$DEPS_SYSROOT" "$DEPS" "$PAYLOAD"
+
+checkout_source() {
+  local key="$1" destination="$2" url revision
+  readarray -t source_fields < <(python3 - "$LOCK" "$key" <<'PY'
+import json, sys
+source = json.load(open(sys.argv[1]))["sources"][sys.argv[2]]
+print(source["url"])
+print(source["revision"])
+PY
+)
+  url="${source_fields[0]}"
+  revision="${source_fields[1]}"
+  git -C "$WORK/src" init -q "$destination"
+  git -C "$WORK/src/$destination" remote add origin "$url"
+  git -C "$WORK/src/$destination" fetch --quiet --depth=1 origin "$revision"
+  git -C "$WORK/src/$destination" checkout --quiet --detach FETCH_HEAD
+  test "$(git -C "$WORK/src/$destination" rev-parse HEAD)" = "$revision"
+}
+
+checkout_source dxvm DXVM
+checkout_source mesa mesa
+checkout_source spirv_tools SPIRV-Tools
+checkout_source spirv_headers SPIRV-Headers
+checkout_source libdrm libdrm
+checkout_source xcb libxcb
+checkout_source xau libXau
+checkout_source xcb_proto xcb-proto
+
+export ANDROID_NDK_HOME="$NDK"
+export NDK="$NDK"
+export PATH="$NDK:$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+export CXX="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
+export AR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+export STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+export TARGET=aarch64-linux-android33
+export ANDROID_SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+export PKG_CONFIG_ALLOW_CROSS=1
+export PKG_CONFIG_LIBDIR="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$DEPS_SYSROOT/usr/share/pkgconfig:$ANDROID_SYSROOT/usr/lib/aarch64-linux-android/33/pkgconfig:$ANDROID_SYSROOT/usr/share/pkgconfig"
+cat > "$WORK/pkg-config" <<EOF
+#!/usr/bin/env bash
+exec env PKG_CONFIG_SYSROOT_DIR="$DEPS_SYSROOT" \
+  PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR" \
+  pkg-config "\$@"
+EOF
+chmod +x "$WORK/pkg-config"
+
+cat > "$WORK/android-cross.ini" <<EOF
+[binaries]
+c = ['$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
+cpp = ['$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
+ar = '$AR'
+strip = '$STRIP'
+pkg-config = '$WORK/pkg-config'
+
+[built-in options]
+c_args = ['-fPIC']
+cpp_args = ['-fPIC', '-stdlib=libc++']
+c_link_args = ['-fuse-ld=lld', '-rtlib=compiler-rt', '-unwindlib=none']
+cpp_link_args = ['-fuse-ld=lld', '-rtlib=compiler-rt', '-unwindlib=none', '-stdlib=libc++']
+
+[properties]
+needs_exe_wrapper = true
+pkg_config_libdir = ['$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig', '$DEPS_SYSROOT/usr/share/pkgconfig', '$ANDROID_SYSROOT/usr/lib/aarch64-linux-android/33/pkgconfig', '$ANDROID_SYSROOT/usr/share/pkgconfig']
+
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+EOF
+
+# Install source-generated protocol metadata, then build Xau and XCB for Android.
+(
+  cd "$WORK/src/xcb-proto"
+  ./autogen.sh --prefix=/usr
+  make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
+)
+meson setup "$BUILD/libXau" "$WORK/src/libXau" \
+  --cross-file "$WORK/android-cross.ini" --prefix=/usr \
+  --libdir=lib/aarch64-linux-android --buildtype=release
+DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libXau" install
+export PKG_CONFIG_PATH="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$DEPS_SYSROOT/usr/share/pkgconfig"
+(
+  cd "$WORK/src/libxcb"
+  export CC CXX AR STRIP
+  export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
+  export CXXFLAGS="$CFLAGS -stdlib=libc++"
+  export LDFLAGS="-fuse-ld=lld"
+  ./autogen.sh --host=aarch64-linux-android \
+    --prefix=/usr --libdir=/usr/lib/aarch64-linux-android \
+    --disable-static --enable-shared --disable-devel-docs
+  make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
+)
+
+# Build the minimal libdrm runtime needed by the DXVM wrapper.
+meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
+  --cross-file "$WORK/android-cross.ini" --prefix=/usr \
+  --libdir=lib/aarch64-linux-android --buildtype=release \
+  -Dintel=disabled -Dradeon=disabled -Damdgpu=disabled -Dnouveau=disabled \
+  -Dvmwgfx=disabled -Dfreedreno=disabled -Detnaviv=disabled -Dtests=false \
+  -Dman-pages=disabled -Dudev=false
+DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
+
+# SPIRV-Tools' Android NDK test project produces the static libraries DXVM links.
+SPV="$WORK/src/SPIRV-Tools"
+rm -rf "$SPV/external/spirv-headers"
+ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
+mkdir -p "$BUILD/spirv-tools"
+ndk-build -C "$SPV/android_test" NDK_PROJECT_PATH=. \
+  NDK_LIBS_OUT="$BUILD/spirv-tools/libs" \
+  NDK_APP_OUT="$BUILD/spirv-tools/app" \
+  APP_ABI=arm64-v8a APP_PLATFORM=android-33
+mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
+cp "$BUILD"/spirv-tools/app/local/arm64-v8a/*.a \
+  "$WORK/src/DXVM/src/vulkan/dxvm/lib/"
+mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/include/spirv-tools"
+cp -a "$WORK/src/SPIRV-Tools/include/." \
+  "$WORK/src/DXVM/src/vulkan/dxvm/include/spirv-tools/"
+
+# Apply the pinned compatibility deltas observed in the verified local source build.
+git -C "$WORK/src/mesa" apply --check \
+  "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
+git -C "$WORK/src/mesa" apply \
+  "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
+patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
+  < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
+patch -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
+  < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
+cp -a "$WORK/src/DXVM/src/vulkan/dxvm" "$WORK/src/mesa/src/vulkan/dxvm"
+
+cat > "$WORK/mesa-cross.ini" <<EOF
+[binaries]
+c = ['$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
+cpp = ['$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
+ar = '$AR'
+strip = '$STRIP'
+pkg-config = '$WORK/pkg-config'
+
+[built-in options]
+c_args = ['-fPIC']
+cpp_args = ['-fPIC', '-stdlib=libc++']
+c_link_args = ['-fuse-ld=lld', '-rtlib=compiler-rt', '-unwindlib=none', '-Wl,--unresolved-symbols=ignore-all']
+cpp_link_args = ['-fuse-ld=lld', '-rtlib=compiler-rt', '-unwindlib=none', '-stdlib=libc++', '-Wl,--unresolved-symbols=ignore-all']
+
+[properties]
+needs_exe_wrapper = true
+pkg_config_libdir = ['$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig', '$DEPS_SYSROOT/usr/share/pkgconfig', '$ANDROID_SYSROOT/usr/lib/aarch64-linux-android/33/pkgconfig', '$ANDROID_SYSROOT/usr/share/pkgconfig']
+
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+EOF
+
+cd "$WORK/src/mesa"
+meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" \
+  -Dvulkan-drivers=wrapper -Dgallium-drivers= -Dopengl=false \
+  -Dgles1=false -Dgles2=false -Dvulkan-layers= -Dtools= \
+  -Dplatforms=android -Dandroid-stub=true \
+  -Dandroid-libbacktrace=disabled -Dplatform-sdk-version=33 \
+  -Dllvm=false -Dpanfrost-rust=false -Dgallium-rusticl=false \
+  -Dshader-cache=false -Db_lundef=false -Ddxvm-patched-spirv-tools=true
+ninja -C "$BUILD-dxvm-android" src/vulkan/dxvm/libvulkan_wrapper.so
+
+test -f "$OUT" || { echo "DXVM wrapper build did not produce $OUT" >&2; exit 1; }
+readelf -h "$OUT" | grep -q 'AArch64' || {
+  echo "DXVM wrapper is not an AArch64 ELF" >&2
+  exit 1
+}
+
+install -m 0644 "$OUT" "$PAYLOAD/libvulkan_wrapper.so"
+install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libxcb.so" "$DEPS/"
+install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libXau.so.6" "$DEPS/libXau_so6.so"
+install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libdrm.so" "$DEPS/"
+install -m 0644 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$DEPS/"
+
+# Remove any build-host RUNPATH before the wrapper is staged in the APK.
+patchelf --remove-rpath "$PAYLOAD/libvulkan_wrapper.so"
+test ! -e "$DEPS/libvulkan_wrapper.so" || {
+  echo "DXVM wrapper must be supplied separately from helper libraries" >&2
+  exit 1
+}
+
+# Fail closed on ELF architecture and unresolved non-platform DT_NEEDED entries.
+for library in "$PAYLOAD/libvulkan_wrapper.so" "$DEPS"/*.so; do
+  readelf -h "$library" | grep -q 'AArch64' || {
+    echo "Non-AArch64 helper: $library" >&2
+    exit 1
+  }
+done
+LIBRARIES=("$PAYLOAD/libvulkan_wrapper.so" "$DEPS"/*.so)
+PYTHONPATH="$ROOT/ci" python3 - "$ANDROID_SYSROOT/usr/lib/aarch64-linux-android/33" \
+  "${LIBRARIES[@]}" <<'PY'
+from pathlib import Path
+import sys
+from android_elf_deps import validate_elf_files
+
+validate_elf_files(
+    [Path(value) for value in sys.argv[2:]],
+    Path(sys.argv[1]),
+)
+PY
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  {
+    echo "dxvm_build_dir=$BUILD-dxvm-android"
+    echo "dxvm_so=$PAYLOAD/libvulkan_wrapper.so"
+    echo "dxvm_deps_dir=$DEPS"
+  } >> "$GITHUB_OUTPUT"
+fi
+echo "DXVM_BUILD_DIR=$BUILD-dxvm-android"
+echo "DXVM_SO=$PAYLOAD/libvulkan_wrapper.so"
+echo "DXVM_DEPS_DIR=$DEPS"

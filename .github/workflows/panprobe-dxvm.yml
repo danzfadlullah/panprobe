@@ -1,0 +1,99 @@
+name: PanProbe DXVM debug
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dxvm:
+    name: Build DXVM debug APK
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_HOME: ${{ github.workspace }}/.android-sdk
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/.android-sdk
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses and install build packages
+        run: |
+          tools_zip="$RUNNER_TEMP/commandlinetools-linux-15859902_latest.zip"
+          curl --fail --location --silent --show-error \
+            "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" \
+            --output "$tools_zip"
+          printf '%s  %s\n' \
+            "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583" \
+            "$tools_zip" | sha256sum --check --status
+
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          unzip -q "$tools_zip" -d "$RUNNER_TEMP/android-cmdline-tools"
+          mv "$RUNNER_TEMP/android-cmdline-tools/cmdline-tools/"* \
+            "$ANDROID_HOME/cmdline-tools/latest/"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+
+          set +o pipefail
+          yes | "$sdkmanager" --licenses
+          set -o pipefail
+          "$sdkmanager" --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            autoconf automake build-essential bison flex git libtool \
+            meson ninja-build patchelf pkg-config python3
+
+      - name: Install workflow-test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/panprobe-test-venv"
+          "$RUNNER_TEMP/panprobe-test-venv/bin/pip" install \
+            --disable-pip-version-check PyYAML==6.0.2
+
+      - name: Run PanProbe contract tests
+        run: |
+          "$RUNNER_TEMP/panprobe-test-venv/bin/python" \
+            -m unittest discover -s tests/panprobe -v
+
+      - name: Build DXVM wrapper and helper libraries from source
+        id: dxvm
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
+            ci/build_dxvm_android.sh
+
+      - name: Build PanProbe DXVM APK
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug \
+            "-PdxvmSo=${{ steps.dxvm.outputs.dxvm_so }}" \
+            "-PdxvmDepsDir=${{ steps.dxvm.outputs.dxvm_deps_dir }}"
+
+      - name: Verify APK and write provenance summary
+        run: |
+          python3 ci/verify_dxvm_apk.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --wrapper "${{ steps.dxvm.outputs.dxvm_so }}" \
+            --deps "${{ steps.dxvm.outputs.dxvm_deps_dir }}" \
+            --panvk-sha256 "$(python3 -c 'import json; print(json.load(open("bundled-driver.json"))["sha256"])')" \
+            --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
+            --ndk-sysroot "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/33" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload DXVM debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: panprobe-dxvm-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
