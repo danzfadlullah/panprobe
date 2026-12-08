@@ -41,11 +41,14 @@ PY
 )
   url="${source_fields[0]}"
   revision="${source_fields[1]}"
+  echo "checkout $key <- $url @ $revision"
   git -C "$WORK/src" init -q "$destination"
   git -C "$WORK/src/$destination" remote add origin "$url"
-  git -C "$WORK/src/$destination" fetch --quiet --depth=1 origin "$revision"
-  git -C "$WORK/src/$destination" checkout --quiet --detach FETCH_HEAD
-  test "$(git -C "$WORK/src/$destination" rev-parse HEAD)" = "$revision"
+  git -C "$WORK/src/$destination" fetch --depth=1 origin "$revision"
+  git -C "$WORK/src/$destination" checkout --detach FETCH_HEAD
+  actual="$(git -C "$WORK/src/$destination" rev-parse HEAD)"
+  echo "checked out $key @ $actual"
+  test "$actual" = "$revision"
 }
 
 checkout_source dxvm DXVM
