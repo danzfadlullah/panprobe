@@ -117,7 +117,7 @@ cpu = 'aarch64'
 endian = 'little'
 EOF
 
-# Install source-generated protocol metadata, then build Xau and XCB for Android.
+echo "=== stage: xcb-proto ==="
 (
   cd "$WORK/src/xcb-proto"
   ./autogen.sh --prefix=/usr
@@ -131,6 +131,7 @@ test -f /usr/share/pkgconfig/xproto.pc || { echo "x11proto-dev not installed on 
 mkdir -p "$DEPS_SYSROOT/usr/include" "$DEPS_SYSROOT/usr/share/pkgconfig"
 cp -a /usr/include/X11 "$DEPS_SYSROOT/usr/include/"
 cp /usr/share/pkgconfig/xproto.pc "$DEPS_SYSROOT/usr/share/pkgconfig/xproto.pc"
+echo "=== stage: libXau ==="
 meson setup "$BUILD/libXau" "$WORK/src/libXau" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release
@@ -164,6 +165,7 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
   export LDFLAGS="-fuse-ld=lld"
+  echo "=== stage: libxcb autogen ==="
   ./autogen.sh --host=aarch64-linux-android \
     --prefix=/usr --libdir=/usr/lib/aarch64-linux-android \
     --disable-static --enable-shared --disable-devel-docs
@@ -171,6 +173,7 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
 )
 
 # Build the minimal libdrm runtime needed by the DXVM wrapper.
+echo "=== stage: libdrm ==="
 meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release \
@@ -179,6 +182,7 @@ meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
   -Dman-pages=disabled -Dudev=false
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
 
+echo "=== stage: SPIRV-Tools (ndk-build) ==="
 # SPIRV-Tools' Android NDK test project produces the static libraries DXVM links.
 SPV="$WORK/src/SPIRV-Tools"
 rm -rf "$SPV/external/spirv-headers"
@@ -231,14 +235,16 @@ cpu = 'aarch64'
 endian = 'little'
 EOF
 
+echo "=== stage: mesa configure ==="
 cd "$WORK/src/mesa"
-meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" \
+meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mode=nodownload \
   -Dvulkan-drivers=wrapper -Dgallium-drivers= -Dopengl=false \
   -Dgles1=false -Dgles2=false -Dvulkan-layers= -Dtools= \
   -Dplatforms=android -Dandroid-stub=true \
   -Dandroid-libbacktrace=disabled -Dplatform-sdk-version=33 \
   -Dllvm=false -Dpanfrost-rust=false -Dgallium-rusticl=false \
   -Dshader-cache=false -Db_lundef=false -Ddxvm-patched-spirv-tools=true
+echo "=== stage: mesa ninja wrapper ==="
 ninja -C "$BUILD-dxvm-android" src/vulkan/dxvm/libvulkan_wrapper.so
 
 test -f "$OUT" || { echo "DXVM wrapper build did not produce $OUT" >&2; exit 1; }

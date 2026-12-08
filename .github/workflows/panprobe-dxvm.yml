@@ -56,7 +56,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes \
             autoconf automake build-essential bison flex git libtool \
-            meson ninja-build patchelf pkg-config python3 x11proto-dev
+            meson ninja-build patchelf pkg-config python3 x11proto-dev ccache
 
       - name: Install workflow-test dependency
         run: |
@@ -68,6 +68,14 @@ jobs:
         run: |
           "$RUNNER_TEMP/panprobe-test-venv/bin/python" \
             -m unittest discover -s tests/panprobe -v
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('ci/dxvm-sources.lock.json', 'ci/build_dxvm_android.sh') }}
+          restore-keys: |
+            ccache-
 
       - name: Build DXVM wrapper and helper libraries from source
         id: dxvm
