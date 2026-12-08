@@ -123,6 +123,10 @@ EOF
   ./autogen.sh --prefix=/usr
   make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
 )
+# Modern xcb-proto only installs xcb-proto.pc; libXau's meson build
+# looks up the legacy per-protocol name.
+cp "$DEPS_SYSROOT/usr/share/pkgconfig/xcb-proto.pc" \
+   "$DEPS_SYSROOT/usr/share/pkgconfig/xproto.pc"
 meson setup "$BUILD/libXau" "$WORK/src/libXau" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release
