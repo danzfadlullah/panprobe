@@ -155,6 +155,7 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
     ln -sfn "$DEPS_SYSROOT/usr/share/xcb" /usr/share/xcb 2>/dev/null || \
       sudo ln -sfn "$DEPS_SYSROOT/usr/share/xcb" /usr/share/xcb
   fi
+  export PYTHONPATH="$(find "$DEPS_SYSROOT/usr/lib" -maxdepth 2 -name site-packages | head -n 1):${PYTHONPATH:-}"
   export CC CXX AR STRIP
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
