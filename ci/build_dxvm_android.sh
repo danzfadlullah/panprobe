@@ -226,8 +226,10 @@ cmake -S "$SPV" -B "$BUILD/spirv-tools" -G Ninja \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
 fi
+# SPIRV-Tools is only an alias (not buildable); the static target
+# behind it is SPIRV-Tools-static, output libSPIRV-Tools.a.
 cmake --build "$BUILD/spirv-tools" -j"$(nproc)" --target \
-  SPIRV-Tools SPIRV-Tools-opt SPIRV-Tools-link SPIRV-Tools-diff
+  SPIRV-Tools-static SPIRV-Tools-opt SPIRV-Tools-link SPIRV-Tools-diff
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
 cp "$BUILD/spirv-tools/source/libSPIRV-Tools.a" \
    "$BUILD/spirv-tools/source/opt/libSPIRV-Tools-opt.a" \
