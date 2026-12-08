@@ -136,6 +136,17 @@ meson setup "$BUILD/libXau" "$WORK/src/libXau" \
   --libdir=lib/aarch64-linux-android --buildtype=release
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libXau" install
 export PKG_CONFIG_PATH="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$DEPS_SYSROOT/usr/share/pkgconfig"
+# libxcb's autogen needs xorg-macros (XORG_MACROS_VERSION). The runner
+# apt mirrors do not carry it, so build the pinned util-macros release
+# into the work dir and point aclocal at its m4 files.
+curl -fsSL "https://xorg.freedesktop.org/releases/individual/util/util-macros-1.20.2.tar.xz" -o "$WORK/util-macros.tar.xz"
+tar -xf "$WORK/util-macros.tar.xz" -C "$WORK"
+(
+  cd "$WORK/util-macros-1.20.2"
+  ./configure --prefix="$WORK/m4prefix"
+  make install
+)
+export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
 (
   cd "$WORK/src/libxcb"
   export CC CXX AR STRIP
