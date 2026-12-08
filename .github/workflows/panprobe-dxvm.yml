@@ -77,8 +77,18 @@ jobs:
           restore-keys: |
             ccache-
 
+      - name: Restore DXVM build cache
+        uses: actions/cache@v4
+        with:
+          path: .dxvm-work
+          key: dxvm-work-${{ hashFiles('ci/dxvm-sources.lock.json', 'ci/build_dxvm_android.sh', 'ci/patches/*.patch') }}
+          restore-keys: |
+            dxvm-work-
+
       - name: Build DXVM wrapper and helper libraries from source
         id: dxvm
+        env:
+          DXVM_WORK: ${{ github.workspace }}/.dxvm-work
         run: |
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
             ci/build_dxvm_android.sh

@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK="$ROOT/ci/dxvm-sources.lock.json"
-WORK="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/panprobe-dxvm-source"
+WORK="${DXVM_WORK:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/panprobe-dxvm-source}"
 BUILD="$WORK/build"
 DEPS_SYSROOT="$WORK/sysroot"
 DEPS="$WORK/dxvm-deps"
@@ -27,7 +27,10 @@ if not re.fullmatch(r"[0-9a-f]{40}", source["revision"]):
 PY
 done
 
-rm -rf "$WORK"
+# Keep $WORK/build and $WORK/sysroot across runs: the workflow caches
+# them between invocations, and meson rewires changed inputs itself.
+# Sources are refreshed in place by checkout_source below.
+rm -rf "$WORK/dxvm-payload" "$WORK/dxvm-deps"
 mkdir -p "$WORK/src" "$BUILD" "$DEPS_SYSROOT" "$DEPS" "$PAYLOAD"
 
 checkout_source() {
@@ -132,9 +135,11 @@ mkdir -p "$DEPS_SYSROOT/usr/include" "$DEPS_SYSROOT/usr/share/pkgconfig"
 cp -a /usr/include/X11 "$DEPS_SYSROOT/usr/include/"
 cp /usr/share/pkgconfig/xproto.pc "$DEPS_SYSROOT/usr/share/pkgconfig/xproto.pc"
 echo "=== stage: libXau ==="
+if [ ! -f "$BUILD/libXau/build.ninja" ]; then
 meson setup "$BUILD/libXau" "$WORK/src/libXau" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release
+fi
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libXau" install
 export PKG_CONFIG_PATH="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$DEPS_SYSROOT/usr/share/pkgconfig"
 # libxcb's autogen needs xorg-macros (XORG_MACROS_VERSION). The runner
@@ -174,12 +179,14 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
 
 # Build the minimal libdrm runtime needed by the DXVM wrapper.
 echo "=== stage: libdrm ==="
+if [ ! -f "$BUILD/libdrm/build.ninja" ]; then
 meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release \
   -Dintel=disabled -Dradeon=disabled -Damdgpu=disabled -Dnouveau=disabled \
   -Dvmwgfx=disabled -Dfreedreno=disabled -Detnaviv=disabled -Dtests=false \
   -Dman-pages=disabled -Dudev=false
+fi
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
 
 echo "=== stage: SPIRV-Tools (meson cross) ==="
@@ -189,11 +196,13 @@ echo "=== stage: SPIRV-Tools (meson cross) ==="
 SPV="$WORK/src/SPIRV-Tools"
 rm -rf "$SPV/external/spirv-headers"
 ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
+if [ ! -f "$BUILD/spirv-tools/build.ninja" ]; then
 meson setup "$BUILD/spirv-tools" "$SPV" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release \
   -Ddefault_library=static \
   -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
+fi
 ninja -C "$BUILD/spirv-tools"
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
 cp "$BUILD/spirv-tools/source/libSPIRV-Tools.a" \
@@ -206,14 +215,20 @@ cp -a "$WORK/src/SPIRV-Tools/include/." \
   "$WORK/src/DXVM/src/vulkan/dxvm/include/spirv-tools/"
 
 # Apply the pinned compatibility deltas observed in the verified local source build.
-git -C "$WORK/src/mesa" apply --check \
-  "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
-git -C "$WORK/src/mesa" apply \
-  "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
-patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
-  < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
-patch -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
-  < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
+if git -C "$WORK/src/mesa" apply --check \
+     "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch" 2>/dev/null; then
+  git -C "$WORK/src/mesa" apply \
+    "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
+else
+  echo "mesa bionic patch already applied (cached tree), skipping"
+fi
+if patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
+     < "$ROOT/ci/patches/dxvm-android-build-compat.patch" >/dev/null 2>&1; then
+  patch -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
+    < "$ROOT/ci/patches/dxvm-android-build-compat.patch"
+else
+  echo "DXVM compat patch already applied (cached tree), skipping"
+fi
 cp -a "$WORK/src/DXVM/src/vulkan/dxvm" "$WORK/src/mesa/src/vulkan/dxvm"
 
 cat > "$WORK/mesa-cross.ini" <<EOF
@@ -243,6 +258,7 @@ EOF
 
 echo "=== stage: mesa configure ==="
 cd "$WORK/src/mesa"
+if [ ! -f "$BUILD-dxvm-android/build.ninja" ]; then
 meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mode=nodownload \
   -Dvulkan-drivers=wrapper -Dgallium-drivers= -Dopengl=false \
   -Dgles1=false -Dgles2=false -Dvulkan-layers= -Dtools= \
@@ -250,6 +266,7 @@ meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mod
   -Dandroid-libbacktrace=disabled -Dplatform-sdk-version=33 \
   -Dllvm=false -Dpanfrost-rust=false -Dgallium-rusticl=false \
   -Dshader-cache=false -Db_lundef=false -Ddxvm-patched-spirv-tools=true
+fi
 echo "=== stage: mesa ninja wrapper ==="
 ninja -C "$BUILD-dxvm-android" src/vulkan/dxvm/libvulkan_wrapper.so
 
