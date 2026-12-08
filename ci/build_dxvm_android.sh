@@ -46,7 +46,8 @@ PY
   revision="${source_fields[1]}"
   echo "checkout $key <- $url @ $revision"
   git -C "$WORK/src" init -q "$destination"
-  git -C "$WORK/src/$destination" remote add origin "$url"
+  git -C "$WORK/src/$destination" remote set-url origin "$url" 2>/dev/null || \
+    git -C "$WORK/src/$destination" remote add origin "$url"
   git -C "$WORK/src/$destination" fetch --depth=1 origin "$revision" || true
   git -C "$WORK/src/$destination" checkout --detach "$revision" || true
   actual="$(git -C "$WORK/src/$destination" rev-parse HEAD 2>/dev/null || echo none)"
@@ -87,18 +88,22 @@ export TARGET=aarch64-linux-android33
 export ANDROID_SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 export PKG_CONFIG_ALLOW_CROSS=1
 export PKG_CONFIG_LIBDIR="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$DEPS_SYSROOT/usr/share/pkgconfig:$ANDROID_SYSROOT/usr/lib/aarch64-linux-android/33/pkgconfig:$ANDROID_SYSROOT/usr/share/pkgconfig"
+# The wrapper is placed first in PATH for the libxcb stage, so it must
+# call the real pkg-config by absolute path; a bare "pkg-config" inside
+# it re-enters the wrapper forever (the 3-hour CI hang).
+REAL_PKG_CONFIG="$(command -v pkg-config)"
 cat > "$WORK/pkg-config" <<EOF
 #!/usr/bin/env bash
 exec env PKG_CONFIG_SYSROOT_DIR="$DEPS_SYSROOT" \
   PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR" \
-  pkg-config "\$@"
+  "$REAL_PKG_CONFIG" "\$@"
 EOF
 chmod +x "$WORK/pkg-config"
 
 cat > "$WORK/android-cross.ini" <<EOF
 [binaries]
-c = ['$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
-cpp = ['$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
+c = ['ccache', '$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
+cpp = ['ccache', '$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
 ar = '$AR'
 strip = '$STRIP'
 pkg-config = '$WORK/pkg-config'
@@ -120,12 +125,14 @@ cpu = 'aarch64'
 endian = 'little'
 EOF
 
-echo "=== stage: xcb-proto ==="
+echo "=== stage: xcb-proto (elapsed ${SECONDS}s) ==="
+if [ ! -f "$DEPS_SYSROOT/usr/share/xcb/xproto.xml" ]; then
 (
   cd "$WORK/src/xcb-proto"
   ./autogen.sh --prefix=/usr
   make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
 )
+fi
 # libXau needs X11/Xfuncproto.h and the xproto pkg-config entry,
 # which modern xcb-proto no longer installs. They come from the
 # host's x11proto-dev package (installed by the workflow); stage
@@ -145,13 +152,15 @@ export PKG_CONFIG_PATH="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:$D
 # libxcb's autogen needs xorg-macros (XORG_MACROS_VERSION). The runner
 # apt mirrors do not carry it, so build the pinned util-macros release
 # into the work dir and point aclocal at its m4 files.
-curl -fsSL "https://xorg.freedesktop.org/releases/individual/util/util-macros-1.20.2.tar.xz" -o "$WORK/util-macros.tar.xz"
+if [ ! -f "$WORK/m4prefix/share/aclocal/xorg-macros.m4" ]; then
+curl -fsSL --max-time 120 "https://xorg.freedesktop.org/releases/individual/util/util-macros-1.20.2.tar.xz" -o "$WORK/util-macros.tar.xz"
 tar -xf "$WORK/util-macros.tar.xz" -C "$WORK"
 (
   cd "$WORK/util-macros-1.20.2"
   ./configure --prefix="$WORK/m4prefix"
   make install
 )
+fi
 export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
 (
   cd "$WORK/src/libxcb"
@@ -170,15 +179,17 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
   export LDFLAGS="-fuse-ld=lld"
-  echo "=== stage: libxcb autogen ==="
+  echo "=== stage: libxcb autogen (elapsed ${SECONDS}s) ==="
+  if [ ! -f Makefile ]; then
   ./autogen.sh --host=aarch64-linux-android \
     --prefix=/usr --libdir=/usr/lib/aarch64-linux-android \
     --disable-static --enable-shared --disable-devel-docs
+  fi
   make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
 )
 
 # Build the minimal libdrm runtime needed by the DXVM wrapper.
-echo "=== stage: libdrm ==="
+echo "=== stage: libdrm (elapsed ${SECONDS}s) ==="
 if [ ! -f "$BUILD/libdrm/build.ninja" ]; then
 meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
@@ -189,7 +200,7 @@ meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
 fi
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
 
-echo "=== stage: SPIRV-Tools (meson cross) ==="
+echo "=== stage: SPIRV-Tools (meson cross) (elapsed ${SECONDS}s) ==="
 # Build only the static libraries DXVM links (SPIRV-Tools, -opt,
 # -link, -diff). The ndk-build android_test project builds every
 # tool and test binary serially and dominated the whole CI run.
@@ -203,7 +214,9 @@ meson setup "$BUILD/spirv-tools" "$SPV" \
   -Ddefault_library=static \
   -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
 fi
-ninja -C "$BUILD/spirv-tools"
+ninja -C "$BUILD/spirv-tools" \
+  source/libSPIRV-Tools.a source/opt/libSPIRV-Tools-opt.a \
+  source/link/libSPIRV-Tools-link.a source/diff/libSPIRV-Tools-diff.a
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
 cp "$BUILD/spirv-tools/source/libSPIRV-Tools.a" \
    "$BUILD/spirv-tools/source/opt/libSPIRV-Tools-opt.a" \
@@ -229,12 +242,13 @@ if patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
 else
   echo "DXVM compat patch already applied (cached tree), skipping"
 fi
+rm -rf "$WORK/src/mesa/src/vulkan/dxvm"
 cp -a "$WORK/src/DXVM/src/vulkan/dxvm" "$WORK/src/mesa/src/vulkan/dxvm"
 
 cat > "$WORK/mesa-cross.ini" <<EOF
 [binaries]
-c = ['$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
-cpp = ['$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
+c = ['ccache', '$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
+cpp = ['ccache', '$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
 ar = '$AR'
 strip = '$STRIP'
 pkg-config = '$WORK/pkg-config'
@@ -256,7 +270,7 @@ cpu = 'aarch64'
 endian = 'little'
 EOF
 
-echo "=== stage: mesa configure ==="
+echo "=== stage: mesa configure (elapsed ${SECONDS}s) ==="
 cd "$WORK/src/mesa"
 if [ ! -f "$BUILD-dxvm-android/build.ninja" ]; then
 meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mode=nodownload \
@@ -267,7 +281,7 @@ meson setup "$BUILD-dxvm-android" --cross-file "$WORK/mesa-cross.ini" --wrap-mod
   -Dllvm=false -Dpanfrost-rust=false -Dgallium-rusticl=false \
   -Dshader-cache=false -Db_lundef=false -Ddxvm-patched-spirv-tools=true
 fi
-echo "=== stage: mesa ninja wrapper ==="
+echo "=== stage: mesa ninja wrapper (elapsed ${SECONDS}s) ==="
 ninja -C "$BUILD-dxvm-android" src/vulkan/dxvm/libvulkan_wrapper.so
 
 test -f "$OUT" || { echo "DXVM wrapper build did not produce $OUT" >&2; exit 1; }

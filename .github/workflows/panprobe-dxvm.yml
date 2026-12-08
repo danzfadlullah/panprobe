@@ -10,6 +10,7 @@ jobs:
   dxvm:
     name: Build DXVM debug APK
     runs-on: ubuntu-24.04
+    timeout-minutes: 330
     permissions:
       contents: write
     env:
