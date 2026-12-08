@@ -44,8 +44,17 @@ PY
   echo "checkout $key <- $url @ $revision"
   git -C "$WORK/src" init -q "$destination"
   git -C "$WORK/src/$destination" remote add origin "$url"
-  git -C "$WORK/src/$destination" fetch --depth=1 origin "$revision"
-  git -C "$WORK/src/$destination" checkout --detach FETCH_HEAD
+  git -C "$WORK/src/$destination" fetch --depth=1 origin "$revision" || true
+  if [ "$(git -C "$WORK/src/$destination" rev-parse FETCH_HEAD)" = "$revision" ]; then
+    git -C "$WORK/src/$destination" checkout --detach FETCH_HEAD
+  else
+    # Some hosts (e.g. gitlab.freedesktop.org) refuse arbitrary-SHA
+    # fetches and hand back a branch tip instead. Fall back to a full
+    # fetch and check the pinned revision out of history.
+    echo "SHA fetch for $key did not resolve to $revision; fetching full history"
+    git -C "$WORK/src/$destination" fetch origin
+    git -C "$WORK/src/$destination" checkout --detach "$revision"
+  fi
   actual="$(git -C "$WORK/src/$destination" rev-parse HEAD)"
   echo "checked out $key @ $actual"
   test "$actual" = "$revision"
