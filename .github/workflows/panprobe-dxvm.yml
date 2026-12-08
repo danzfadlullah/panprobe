@@ -104,9 +104,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK_NAME="panprobe-dxvm-debug-${{ github.run_number }}.apk"
+          APK_NAME="panprobe-dxvm-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
-          TAG="dxvm-build-${{ github.run_number }}"
+          # Rolling dev release: one fixed tag whose asset and notes are
+          # overwritten by every successful build instead of minting a
+          # new tag per run.
+          TAG="dxvm-dev"
           NOTES="PanProbe DXVM debug build ${{ github.run_number }} from commit ${{ github.sha }}.
 
           Debug APK with DXVM (pinned sources, see ci/dxvm-sources.lock.json) selectable as the
@@ -118,6 +121,8 @@ jobs:
           sha256sum "$APK_NAME"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "PanProbe DXVM dev" --notes "$NOTES"
           else
             gh release create "$TAG" "$APK_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "PanProbe DXVM debug build-${{ github.run_number }}" \
