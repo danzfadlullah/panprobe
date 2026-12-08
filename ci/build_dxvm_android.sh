@@ -11,7 +11,7 @@ PAYLOAD="$WORK/dxvm-payload"
 OUT="$BUILD-dxvm-android/src/vulkan/dxvm/libvulkan_wrapper.so"
 NDK="${ANDROID_NDK_HOME:-${ANDROID_HOME:-}/ndk/27.0.12077973}"
 
-for tool in git python3 meson ninja readelf patchelf; do
+for tool in git python3 meson ninja readelf patchelf cmake; do
   command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 1; }
 done
 test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || {
@@ -209,23 +209,25 @@ meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
 fi
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
 
-echo "=== stage: SPIRV-Tools (meson cross) (elapsed ${SECONDS}s) ==="
+echo "=== stage: SPIRV-Tools (cmake) (elapsed ${SECONDS}s) ==="
 # Build only the static libraries DXVM links (SPIRV-Tools, -opt,
-# -link, -diff). The ndk-build android_test project builds every
-# tool and test binary serially and dominated the whole CI run.
+# -link, -diff). SPIRV-Tools has no meson build upstream (the pin
+# ships CMake only; a meson setup here can never work), so
+# cross-compile with the NDK CMake toolchain and build just those
+# four targets in parallel.
 SPV="$WORK/src/SPIRV-Tools"
 rm -rf "$SPV/external/spirv-headers"
 ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
-if [ ! -f "$BUILD/spirv-tools/build.ninja" ]; then
-meson setup "$BUILD/spirv-tools" "$SPV" \
-  --cross-file "$WORK/android-cross.ini" --prefix=/usr \
-  --libdir=lib/aarch64-linux-android --buildtype=release \
-  -Ddefault_library=static \
+if [ ! -f "$BUILD/spirv-tools/CMakeCache.txt" ]; then
+cmake -S "$SPV" -B "$BUILD/spirv-tools" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-33 \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
 fi
-ninja -C "$BUILD/spirv-tools" \
-  source/libSPIRV-Tools.a source/opt/libSPIRV-Tools-opt.a \
-  source/link/libSPIRV-Tools-link.a source/diff/libSPIRV-Tools-diff.a
+cmake --build "$BUILD/spirv-tools" -j"$(nproc)" --target \
+  SPIRV-Tools SPIRV-Tools-opt SPIRV-Tools-link SPIRV-Tools-diff
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
 cp "$BUILD/spirv-tools/source/libSPIRV-Tools.a" \
    "$BUILD/spirv-tools/source/opt/libSPIRV-Tools-opt.a" \
