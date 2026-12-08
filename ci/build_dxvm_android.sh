@@ -149,6 +149,12 @@ tar -xf "$WORK/util-macros.tar.xz" -C "$WORK"
 export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
 (
   cd "$WORK/src/libxcb"
+  # libxcb generates its protocol sources from $prefix/share/xcb on the
+  # host; point that path at the staged xcb-proto install.
+  if [ ! -e /usr/share/xcb/xproto.xml ]; then
+    ln -sfn "$DEPS_SYSROOT/usr/share/xcb" /usr/share/xcb 2>/dev/null || \
+      sudo ln -sfn "$DEPS_SYSROOT/usr/share/xcb" /usr/share/xcb
+  fi
   export CC CXX AR STRIP
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
