@@ -534,3 +534,18 @@
  #ifdef __cplusplus
  }
  #endif
+diff --git a/src/util/anon_file.c b/src/util/anon_file.c
+index ddc9f1f..aa83f8d 100644
+--- a/src/util/anon_file.c
++++ b/src/util/anon_file.c
+@@ -43,6 +43,10 @@
+ 
+ #if defined(HAVE_MEMFD_CREATE) || defined(__FreeBSD__) || defined(__OpenBSD__)
+ #include <sys/mman.h>
++#if DETECT_OS_ANDROID
++#include <sys/syscall.h>
++#include <linux/memfd.h>
++#endif
+ #elif DETECT_OS_ANDROID
+ #include <sys/syscall.h>
+ #include <linux/memfd.h>
