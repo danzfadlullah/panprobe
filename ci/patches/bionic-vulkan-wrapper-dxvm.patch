@@ -634,3 +634,109 @@ index 5c10f47..ead5f48 100644
  #include <bits/pthreadtypes.h>
  #endif
  #include <stdio.h>
+diff --git a/src/vulkan/wrapper/wrapper_physical_device.c b/src/vulkan/wrapper/wrapper_physical_device.c
+index e136594..1892d90 100644
+--- a/src/vulkan/wrapper/wrapper_physical_device.c
++++ b/src/vulkan/wrapper/wrapper_physical_device.c
+@@ -188,7 +188,7 @@ VkResult enumerate_physical_device(struct vk_instance *_instance)
+       }
+       pdevice->vk.wsi_device = &pdevice->wsi_device;
+       pdevice->wsi_device.force_bgra8_unorm_first = true;
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+       pdevice->wsi_device.wants_ahardware_buffer = true;
+ #endif
+ 
+diff --git a/src/vulkan/wsi/wsi_common.c b/src/vulkan/wsi/wsi_common.c
+index 5c10f47..4344b24 100644
+--- a/src/vulkan/wsi/wsi_common.c
++++ b/src/vulkan/wsi/wsi_common.c
+@@ -50,7 +50,7 @@
+ #include <unistd.h>
+ #endif
+ 
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+ #include <android/hardware_buffer.h>
+ #endif
+ 
+@@ -253,7 +253,7 @@ wsi_device_init(struct wsi_device *wsi,
+    WSI_GET_CB(UnmapMemory);
+    if (wsi->khr_present_wait)
+       WSI_GET_CB(WaitSemaphores);
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    WSI_GET_CB(GetMemoryAndroidHardwareBufferANDROID);
+    WSI_GET_CB(GetAndroidHardwareBufferPropertiesANDROID);
+ #endif
+@@ -413,7 +413,7 @@ get_blit_type(const struct wsi_device *wsi,
+       return wsi_cpu_image_needs_buffer_blit(wsi, cpu_params) ?
+          WSI_SWAPCHAIN_BUFFER_BLIT : WSI_SWAPCHAIN_NO_BLIT;
+    }
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    case WSI_IMAGE_TYPE_AHB: {
+       return wsi_get_ahardware_buffer_blit_type(wsi, params, device);
+    }
+@@ -451,7 +451,7 @@ configure_image(const struct wsi_swapchain *chain,
+          container_of(params, const struct wsi_cpu_image_params, base);
+       return wsi_configure_cpu_image(chain, pCreateInfo, cpu_params, info);
+    }
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    case WSI_IMAGE_TYPE_AHB: {
+       return wsi_configure_ahardware_buffer_image(chain, pCreateInfo, params, info);
+    }
+@@ -755,7 +755,7 @@ wsi_destroy_image_info(const struct wsi_swapchain *chain,
+       vk_free(&chain->alloc, info->modifier_props);
+       info->modifier_props = NULL;
+    }
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    if (info->ahardware_buffer_desc != NULL) {
+       vk_free(&chain->alloc, info->ahardware_buffer_desc);
+       info->ahardware_buffer_desc = NULL;
+@@ -825,7 +825,7 @@ wsi_destroy_image(const struct wsi_swapchain *chain,
+ {
+    const struct wsi_device *wsi = chain->wsi;
+ 
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    if (image->ahardware_buffer)
+       AHardwareBuffer_release(image->ahardware_buffer);
+ #endif
+diff --git a/src/vulkan/wsi/wsi_common.h b/src/vulkan/wsi/wsi_common.h
+index 132c987..749cdd3 100644
+--- a/src/vulkan/wsi/wsi_common.h
++++ b/src/vulkan/wsi/wsi_common.h
+@@ -274,7 +274,7 @@ struct wsi_device {
+    WSI_CB(MapMemory);
+    WSI_CB(UnmapMemory);
+    WSI_CB(WaitSemaphores);
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    WSI_CB(GetMemoryAndroidHardwareBufferANDROID);
+    WSI_CB(GetAndroidHardwareBufferPropertiesANDROID);
+ #endif
+diff --git a/src/vulkan/wsi/wsi_common_private.h b/src/vulkan/wsi/wsi_common_private.h
+index a9cc79f..2e52711 100644
+--- a/src/vulkan/wsi/wsi_common_private.h
++++ b/src/vulkan/wsi/wsi_common_private.h
+@@ -87,7 +87,7 @@ struct wsi_image_info {
+    VkExternalMemoryImageCreateInfo ext_mem;
+    VkImageFormatListCreateInfo format_list;
+    VkImageDrmFormatModifierListCreateInfoEXT drm_mod_list;
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    struct AHardwareBuffer_Desc *ahardware_buffer_desc;
+ #endif
+ 
+@@ -171,7 +171,7 @@ struct wsi_image {
+    int dma_buf_fd;
+ #endif
+    void *cpu_map;
+-#ifdef __TERMUX__
++#if defined(__TERMUX__) || defined(__ANDROID__)
+    struct AHardwareBuffer *ahardware_buffer;
+ #endif
+ };
