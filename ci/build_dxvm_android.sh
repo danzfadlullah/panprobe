@@ -156,6 +156,10 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
       sudo ln -sfn "$DEPS_SYSROOT/usr/share/xcb" /usr/share/xcb
   fi
   export PYTHONPATH="$(find "$DEPS_SYSROOT/usr/lib" -maxdepth 2 -name site-packages | head -n 1):${PYTHONPATH:-}"
+  # Route pkg-config through the sysroot wrapper so -I/-L paths from
+  # staged .pc files (libXau headers above all) resolve into the
+  # staging sysroot instead of the host filesystem.
+  export PATH="$WORK:$PATH"
   export CC CXX AR STRIP
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
