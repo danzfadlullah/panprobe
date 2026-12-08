@@ -1205,12 +1205,10 @@ Java_dev_zenithblue_panvktest_Native_swapchainPhase(JNIEnv *env, jclass cls)
 JNIEXPORT jstring JNICALL
 Java_dev_zenithblue_panvktest_Native_swapchainTest(JNIEnv *env, jclass cls,
                                                    jstring j_driver, jobject surface,
-                                                   jstring j_log, jobjectArray j_env)
+                                                   jstring j_log)
 {
     struct Ctx c;
     const char *driver = NULL, *log_path = NULL;
-    char env_keys[16][128];
-    int n_env_keys = 0;
     int passed = 0;
     (void)cls;
     memset(&c, 0, sizeof c);
@@ -1235,30 +1233,7 @@ Java_dev_zenithblue_panvktest_Native_swapchainTest(JNIEnv *env, jclass cls,
         fail(&c, "ANativeWindow_fromSurface", -1);
         goto out;
     }
-    /* Apply caller env (DXVM downstream selection) for this run only;
-     * the forked runner path receives the same entries via exec envp. */
-    if (j_env) {
-        jsize n = (*env)->GetArrayLength(env, j_env);
-        for (jsize i = 0; i < n && n_env_keys < 16; i++) {
-            jstring js = (jstring)(*env)->GetObjectArrayElement(env, j_env, i);
-            if (!js) continue;
-            const char *entry = (*env)->GetStringUTFChars(env, js, NULL);
-            if (entry) {
-                const char *eq = strchr(entry, '=');
-                if (eq && eq > entry && (size_t)(eq - entry) < sizeof(env_keys[0])) {
-                    memcpy(env_keys[n_env_keys], entry, (size_t)(eq - entry));
-                    env_keys[n_env_keys][(size_t)(eq - entry)] = '\0';
-                    setenv(env_keys[n_env_keys], eq + 1, 1);
-                    n_env_keys++;
-                }
-                (*env)->ReleaseStringUTFChars(env, js, entry);
-            }
-            (*env)->DeleteLocalRef(env, js);
-        }
-    }
     passed = run(&c, driver);
-    for (int i = 0; i < n_env_keys; i++)
-        unsetenv(env_keys[i]);
 out:
     if (!passed)
         shutdown(&c);
