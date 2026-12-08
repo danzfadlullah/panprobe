@@ -31,9 +31,22 @@ class DxvmWorkflowTests(unittest.TestCase):
         self.assertIn("actions/checkout@v4", self.rendered)
         self.assertIn("actions/setup-java@v4", self.rendered)
         self.assertIn("actions/upload-artifact@v4", self.rendered)
-        self.assertNotIn("secrets.", self.rendered)
         self.assertNotIn("releases/download", self.rendered)
         self.assertNotIn(".tzst", self.rendered)
+
+    def test_release_publish_is_the_only_write_path(self):
+        # Top-level stays read-only; the single job grants contents:write
+        # solely so the final step can publish the debug APK release.
+        self.assertEqual(self.job["permissions"], {"contents": "write"})
+        publish = [s for s in self.steps if s.get("name") == "Publish GitHub release"]
+        self.assertEqual(len(publish), 1)
+        publish_rendered = "\n".join(str(v) for v in publish[0].values())
+        self.assertIn("gh release create", publish_rendered)
+        others = "\n".join(
+            "\n".join(str(v) for v in step.values())
+            for step in self.steps if step is not publish[0]
+        )
+        self.assertNotIn("secrets.", others)
 
     def test_build_uses_source_builder_and_dxvm_gradle_properties(self):
         self.assertIn("ci/build_dxvm_android.sh", self.rendered)

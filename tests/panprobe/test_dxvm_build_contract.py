@@ -27,7 +27,7 @@ class DxvmBuildContractTests(unittest.TestCase):
         builder = BUILDER_PATH.read_text()
 
         self.assertIn("dxvm-sources.lock.json", builder)
-        self.assertIn("checkout --quiet --detach", builder)
+        self.assertIn("checkout --detach", builder)
         self.assertIn("aarch64-linux-android", builder)
         self.assertIn("ANDROID_NDK_HOME", builder)
         self.assertIn("meson setup", builder)

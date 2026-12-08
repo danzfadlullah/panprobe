@@ -10,6 +10,8 @@ jobs:
   dxvm:
     name: Build DXVM debug APK
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       ANDROID_HOME: ${{ github.workspace }}/.android-sdk
       ANDROID_SDK_ROOT: ${{ github.workspace }}/.android-sdk
@@ -97,3 +99,28 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK_NAME="panprobe-dxvm-debug-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          TAG="dxvm-build-${{ github.run_number }}"
+          NOTES="PanProbe DXVM debug build ${{ github.run_number }} from commit ${{ github.sha }}.
+
+          Debug APK with DXVM (pinned sources, see ci/dxvm-sources.lock.json) selectable as the
+          DXVM wrapper driver type; the bundled PanVK driver remains the default.
+          Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Verify the download with: sha256sum $APK_NAME"
+          echo "$NOTES"
+          sha256sum "$APK_NAME"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "PanProbe DXVM debug build-${{ github.run_number }}" \
+              --notes "$NOTES" \
+              --target "${{ github.sha }}" --prerelease
+          fi
