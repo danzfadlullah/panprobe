@@ -18,7 +18,7 @@ test -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || {
   echo "Android NDK toolchain not found at $NDK" >&2
   exit 1
 }
-for source_key in dxvm mesa spirv_tools spirv_headers libdrm xcb xau xcb_proto xorgproto; do
+for source_key in dxvm mesa spirv_tools spirv_headers libdrm xcb xau xcb_proto; do
   python3 - "$LOCK" "$source_key" <<'PY'
 import json, re, sys
 source = json.load(open(sys.argv[1]))["sources"][sys.argv[2]]
@@ -72,7 +72,6 @@ checkout_source libdrm libdrm
 checkout_source xcb libxcb
 checkout_source xau libXau
 checkout_source xcb_proto xcb-proto
-checkout_source xorgproto xorgproto
 
 export ANDROID_NDK_HOME="$NDK"
 export NDK="$NDK"
@@ -124,13 +123,14 @@ EOF
   ./autogen.sh --prefix=/usr
   make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
 )
-# xorgproto provides X11/Xfuncproto.h and the xproto pkg-config entry
-# libXau's meson build depends on (modern xcb-proto no longer does).
-(
-  cd "$WORK/src/xorgproto"
-  ./autogen.sh --prefix=/usr
-  make -j"$(nproc)" DESTDIR="$DEPS_SYSROOT" install
-)
+# libXau needs X11/Xfuncproto.h and the xproto pkg-config entry,
+# which modern xcb-proto no longer installs. They come from the
+# host's x11proto-dev package (installed by the workflow); stage
+# them into the cross sysroot.
+test -f /usr/share/pkgconfig/xproto.pc || { echo "x11proto-dev not installed on this host"; exit 1; }
+mkdir -p "$DEPS_SYSROOT/usr/include" "$DEPS_SYSROOT/usr/share/pkgconfig"
+cp -a /usr/include/X11 "$DEPS_SYSROOT/usr/include/"
+cp /usr/share/pkgconfig/xproto.pc "$DEPS_SYSROOT/usr/share/pkgconfig/xproto.pc"
 meson setup "$BUILD/libXau" "$WORK/src/libXau" \
   --cross-file "$WORK/android-cross.ini" --prefix=/usr \
   --libdir=lib/aarch64-linux-android --buildtype=release
