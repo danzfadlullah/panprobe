@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "dxvm": {
+      "url": "https://github.com/danzfadlullah/DXVM.git",
+      "revision": "67cd02a4a09c2c0317b37038b0f37d38931f90e5"
+    },
+    "mesa": {
+      "url": "https://github.com/leegao/bionic-vulkan-wrapper.git",
+      "revision": "3abf48704a4d9303967a0811c0dc8ff8567d613b"
+    },
+    "spirv_tools": {
+      "url": "https://github.com/KhronosGroup/SPIRV-Tools.git",
+      "revision": "80627fead34917eda8d0a84872376e73e8978c55"
+    },
+    "spirv_headers": {
+      "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
+      "revision": "97e96f9e9defeb4bba3cfbd034dec516671dd7a3"
+    },
+    "libdrm": {
+      "url": "https://gitlab.freedesktop.org/mesa/drm.git",
+      "revision": "b42a9d939c896ef9b1ef9423218fb9668d616d93"
+    },
+    "xcb": {
+      "url": "https://gitlab.freedesktop.org/xorg/lib/libxcb.git",
+      "revision": "e38a6ccc9285f915ddcdcf98c26e48f53b94c0d9"
+    },
+    "xau": {
+      "url": "https://gitlab.freedesktop.org/xorg/lib/libXau.git",
+      "revision": "7da5a17b8c9e7416ec1f24196fc78e4307be5a52"
+    },
+    "xcb_proto": {
+      "url": "https://gitlab.freedesktop.org/xorg/proto/xcbproto.git",
+      "revision": "9e213c72b819b6a7c1ac060220be93d3cf94cfe1"
+    }
+  }
+}

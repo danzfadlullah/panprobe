@@ -80,7 +80,8 @@ data class RunItem(
 enum class DriverType(val label: String) {
     BUNDLED("Bundled PanVK"),
     SYSTEM("System Vulkan"),
-    IMPORTED("Imported .so")
+    IMPORTED("Imported .so"),
+    DXVM("DXVM wrapper")
 }
 
 data class TestCase(
@@ -219,6 +220,10 @@ class MainActivity : ComponentActivity() {
                     val importedSo = File(filesDir, "imported/libimported.so")
                     if (importedSo.exists()) DriverType.IMPORTED else DriverType.BUNDLED
                 }
+                "DXVM" -> {
+                    val dxvmSo = File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so")
+                    if (dxvmSo.exists()) DriverType.DXVM else DriverType.BUNDLED
+                }
                 else -> DriverType.BUNDLED
             }
             driverTypeState.value = loadedType
@@ -239,6 +244,10 @@ class MainActivity : ComponentActivity() {
                 "imported" -> {
                     driverTypeState.value = DriverType.IMPORTED
                     saveDriverSelection(DriverType.IMPORTED)
+                }
+                "dxvm" -> {
+                    driverTypeState.value = DriverType.DXVM
+                    saveDriverSelection(DriverType.DXVM)
                 }
             }
         }
@@ -684,6 +693,7 @@ class MainActivity : ComponentActivity() {
                     DriverType.BUNDLED -> "bundled"
                     DriverType.SYSTEM -> "system"
                     DriverType.IMPORTED -> if (importedName?.endsWith("GitHub)") == true) "downloaded" else "imported"
+                    DriverType.DXVM -> "dxvm"
                 }
                 val infoError = vkJsonObj?.optString("error")?.takeIf { it.isNotEmpty() }
                 val deviceCount = vkJsonObj?.optJSONArray("devices")?.length() ?: 0
@@ -840,6 +850,7 @@ class MainActivity : ComponentActivity() {
             DriverType.BUNDLED -> File(applicationInfo.nativeLibraryDir, "libvulkan_panfrost.so").absolutePath
             DriverType.SYSTEM -> "/system/lib64/libvulkan.so"
             DriverType.IMPORTED -> File(filesDir, "imported/libimported.so").absolutePath
+            DriverType.DXVM -> File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so").absolutePath
         }
     }
 
@@ -854,6 +865,24 @@ class MainActivity : ComponentActivity() {
                 .forEach { envList.add(it) }
             if (envList.none { it.startsWith("PANDECODE_DUMP_FILE=") }) {
                 envList.add("PANDECODE_DUMP_FILE=stderr")
+            }
+        }
+        if (driverTypeState.value == DriverType.DXVM) {
+            // DXVM's helper libraries must load globally before the
+            // wrapper itself (see runner.c preload_helpers). The list
+            // is staged at build time next to the wrapper.
+            try {
+                val names = assets.open("dxvm-preload-libs.txt").bufferedReader().readLines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { File(applicationInfo.nativeLibraryDir, it).absolutePath }
+                    .filter { File(it).exists() }
+                if (names.isNotEmpty()) {
+                    envList.add("PANPROBE_PRELOAD_LIBS=" + names.joinToString(":"))
+                }
+            } catch (e: Exception) {
+                // No DXVM helpers staged in this build; tests will
+                // surface the dlopen failure directly.
             }
         }
         if (isDraw) {
@@ -1306,7 +1335,10 @@ class MainActivity : ComponentActivity() {
 
             val bundledJson = remember { loadBundledDriverJson() }
 
-            DriverType.entries.forEach { type ->
+            DriverType.entries
+                .filter { it != DriverType.DXVM ||
+                    File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so").exists() }
+                .forEach { type ->
                 val isSelected = driverTypeState.value == type
                 OutlinedCard(
                     onClick = {

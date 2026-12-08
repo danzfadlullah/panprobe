@@ -75,6 +75,32 @@ static void crash_handler(int sig, siginfo_t *si, void *unused) {
     raise(sig);
 }
 
+static int preload_helpers(void) {
+    const char *value = getenv("PANPROBE_PRELOAD_LIBS");
+    if (!value || !*value) return 0;
+
+    char *list = strdup(value);
+    if (!list) {
+        fprintf(stderr, "PANPROBE_PRELOAD_FAIL path=<environment> error=out-of-memory\n");
+        return -1;
+    }
+    char *save = NULL;
+    for (char *path = strtok_r(list, ":", &save); path; path = strtok_r(NULL, ":", &save)) {
+        if (!*path || path[0] != '/') continue;
+        dlerror();
+        void *handle = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+        if (!handle) {
+            const char *error = dlerror();
+            fprintf(stderr, "PANPROBE_PRELOAD_FAIL path=%s error=%s\n", path, error ? error : "unknown");
+            free(list);
+            return -1;
+        }
+        fprintf(stdout, "PANPROBE_PRELOAD_OK path=%s\n", path);
+    }
+    free(list);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     /* Unbuffer stdout and stderr */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -106,6 +132,11 @@ int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "FAIL runner: missing test lib path\n");
         fflush(stderr);
+        _exit(127);
+    }
+
+    if (preload_helpers() != 0) {
+        fflush(NULL);
         _exit(127);
     }
 

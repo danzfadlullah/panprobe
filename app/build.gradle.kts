@@ -28,6 +28,40 @@ fun sha256Of(f: File): String {
 
 val panvkSoProp = providers.gradleProperty("panvkSo").orNull
 val panvkSoFile = if (panvkSoProp != null) file(panvkSoProp) else pinnedCache
+val dxvmSoProp = providers.gradleProperty("dxvmSo").orNull
+val dxvmDepsDirProp = providers.gradleProperty("dxvmDepsDir").orNull
+val dxvmJniDir = file("build/generated/dxvmJni/arm64-v8a")
+val dxvmAssetsDir = file("build/generated/dxvmAssets")
+
+val stageDxvm = tasks.register("stageDxvm") {
+    onlyIf { dxvmSoProp != null || dxvmDepsDirProp != null }
+    doLast {
+        if (dxvmSoProp == null || dxvmDepsDirProp == null) {
+            throw GradleException("DXVM packaging requires both -PdxvmSo=<ARM64 wrapper .so> and -PdxvmDepsDir=<helper directory>")
+        }
+        val wrapper = file(dxvmSoProp)
+        val deps = file(dxvmDepsDirProp)
+        if (!wrapper.isFile) throw GradleException("DXVM wrapper not found: ${wrapper.absolutePath}")
+        if (!deps.isDirectory) throw GradleException("DXVM dependency directory not found: ${deps.absolutePath}")
+        val helpers = deps.listFiles()?.filter { it.isFile && it.extension == "so" }.orEmpty()
+        if (helpers.isEmpty()) throw GradleException("DXVM dependency directory contains no .so helper libraries: ${deps.absolutePath}")
+        if (helpers.any { it.name == "libvulkan_wrapper.so" }) {
+            throw GradleException("DXVM helper directory must not contain libvulkan_wrapper.so; provide it with -PdxvmSo")
+        }
+        delete(dxvmJniDir)
+        dxvmJniDir.mkdirs()
+        wrapper.copyTo(File(dxvmJniDir, "libvulkan_wrapper.so"), overwrite = true)
+        helpers.forEach { it.copyTo(File(dxvmJniDir, it.name), overwrite = true) }
+        val preloadNames = buildList {
+            if (helpers.any { it.name == "libXau_so6.so" }) add("libXau_so6.so")
+            if (helpers.any { it.name == "libxcb.so" }) add("libxcb.so")
+            addAll(helpers.map { it.name }.filterNot { it == "libXau_so6.so" || it == "libxcb.so" }.sorted())
+        }
+        dxvmAssetsDir.mkdirs()
+        File(dxvmAssetsDir, "dxvm-preload-libs.txt").writeText(preloadNames.joinToString("\n", postfix = "\n"))
+        logger.lifecycle("Staged DXVM wrapper and ${helpers.size} helper libraries in ${dxvmJniDir.absolutePath}")
+    }
+}
 
 val checkPanvkSo = tasks.register("checkPanvkSo") {
     inputs.property("panvkSoPath", panvkSoFile.absolutePath)
@@ -80,6 +114,7 @@ val copyBundledDriverJson = tasks.register<Copy>("copyBundledDriverJson") {
 tasks.named("preBuild") {
     dependsOn(copyPanvkSo)
     dependsOn(copyBundledDriverJson)
+    if (dxvmSoProp != null || dxvmDepsDirProp != null) dependsOn(stageDxvm)
 }
 
 android {
@@ -125,7 +160,9 @@ android {
 
     sourceSets.getByName("main") {
         jniLibs.directories.add("build/generated/panvkJni")
+        jniLibs.directories.add("build/generated/dxvmJni")
         assets.directories.add("build/generated/panvkAssets")
+        assets.directories.add("build/generated/dxvmAssets")
     }
 
     packaging {
