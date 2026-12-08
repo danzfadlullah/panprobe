@@ -281,9 +281,18 @@ index 1a2999a..dfb6b93 100644
              WLOGD("Unsetting VkExternalImageFormatProperties::externalMemoryFeatures");
              VkExternalImageFormatProperties* obj = (VkExternalImageFormatProperties*) pnext;
 diff --git a/meson.build b/meson.build
-index a41ea59..8c00020 100644
+index a41ea59..552936a 100644
 --- a/meson.build
 +++ b/meson.build
+@@ -34,7 +34,7 @@ dxvm_entrypoints = custom_target(
+     '--xml', '@INPUT1@',
+     '--proto',
+     '--weak',
+-    vulkan_gen_beta_arg,
++    '--beta', with_vulkan_beta.to_string(),
+     '--out-h', '@OUTPUT0@',
+     '--out-c', '@OUTPUT1@',
+     '--prefix', 'dxvm',
 @@ -249,7 +249,7 @@ libvulkan_dxvm = shared_library(
    cpp_args: ['-DVK_ENTRY_USE_WEAK'] + (get_option('dxvm-patched-spirv-tools') ? ['-DDXVM_USE_PATCHED_SPIRV_TOOLS'] : []),
    # XCB/X11 symbols are resolved from the imagefs at runtime; the linker stubs
