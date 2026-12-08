@@ -549,3 +549,40 @@ index ddc9f1f..aa83f8d 100644
  #elif DETECT_OS_ANDROID
  #include <sys/syscall.h>
  #include <linux/memfd.h>
+diff --git a/src/util/rand_xor.c b/src/util/rand_xor.c
+index 301610c..81b64f1 100644
+--- a/src/util/rand_xor.c
++++ b/src/util/rand_xor.c
+@@ -24,10 +24,6 @@
+ 
+ #include "detect_os.h"
+ 
+-#ifdef __TERMUX__
+-#define SYS_getrandom 278
+-#endif
+-
+ #if !DETECT_OS_WINDOWS
+ #if defined(HAVE_GETRANDOM)
+ #include <sys/random.h>
+@@ -73,7 +69,7 @@ s_rand_xorshift128plus(uint64_t seed[2], bool randomised_seed)
+    size_t seed_size = sizeof(uint64_t) * 2;
+ 
+ #if defined(HAVE_GETRANDOM)
+-   ssize_t ret = syscall(SYS_getrandom, seed, seed_size, GRND_NONBLOCK);
++   ssize_t ret = getrandom(seed, seed_size, GRND_NONBLOCK);
+    if (ret == seed_size)
+       return;
+ #endif
+diff --git a/src/util/u_qsort.h b/src/util/u_qsort.h
+index afd6bfd..53d4e0d 100644
+--- a/src/util/u_qsort.h
++++ b/src/util/u_qsort.h
+@@ -68,7 +68,7 @@ util_qsort_r(void *base, size_t nmemb, size_t size,
+       arg
+    };
+    qsort_r(base, nmemb, size, &data, util_qsort_adapter);
+-#elif HAVE_QSORT_S
++#elif HAVE_QSORT_S && !defined(__cplusplus)
+ #  ifdef _WIN32
+    /* MSVC/MinGW qsort_s takes "arg" after the comparison function and it
+     * pass the "arg" before the elements.
