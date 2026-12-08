@@ -182,19 +182,25 @@ meson setup "$BUILD/libdrm" "$WORK/src/libdrm" \
   -Dman-pages=disabled -Dudev=false
 DESTDIR="$DEPS_SYSROOT" ninja -C "$BUILD/libdrm" install
 
-echo "=== stage: SPIRV-Tools (ndk-build) ==="
-# SPIRV-Tools' Android NDK test project produces the static libraries DXVM links.
+echo "=== stage: SPIRV-Tools (meson cross) ==="
+# Build only the static libraries DXVM links (SPIRV-Tools, -opt,
+# -link, -diff). The ndk-build android_test project builds every
+# tool and test binary serially and dominated the whole CI run.
 SPV="$WORK/src/SPIRV-Tools"
 rm -rf "$SPV/external/spirv-headers"
 ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
-mkdir -p "$BUILD/spirv-tools"
-ndk-build -C "$SPV/android_test" NDK_PROJECT_PATH=. \
-  NDK_LIBS_OUT="$BUILD/spirv-tools/libs" \
-  NDK_APP_OUT="$BUILD/spirv-tools/app" \
-  APP_ABI=arm64-v8a APP_PLATFORM=android-33
+meson setup "$BUILD/spirv-tools" "$SPV" \
+  --cross-file "$WORK/android-cross.ini" --prefix=/usr \
+  --libdir=lib/aarch64-linux-android --buildtype=release \
+  -Ddefault_library=static \
+  -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF
+ninja -C "$BUILD/spirv-tools"
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/lib"
-cp "$BUILD"/spirv-tools/app/local/arm64-v8a/*.a \
-  "$WORK/src/DXVM/src/vulkan/dxvm/lib/"
+cp "$BUILD/spirv-tools/source/libSPIRV-Tools.a" \
+   "$BUILD/spirv-tools/source/opt/libSPIRV-Tools-opt.a" \
+   "$BUILD/spirv-tools/source/link/libSPIRV-Tools-link.a" \
+   "$BUILD/spirv-tools/source/diff/libSPIRV-Tools-diff.a" \
+   "$WORK/src/DXVM/src/vulkan/dxvm/lib/"
 mkdir -p "$WORK/src/DXVM/src/vulkan/dxvm/include/spirv-tools"
 cp -a "$WORK/src/SPIRV-Tools/include/." \
   "$WORK/src/DXVM/src/vulkan/dxvm/include/spirv-tools/"

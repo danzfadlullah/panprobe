@@ -37,7 +37,7 @@ class DxvmBuildContractTests(unittest.TestCase):
         builder = BUILDER_PATH.read_text()
 
         self.assertIn('PATH="$NDK:$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"', builder)
-        self.assertIn("ndk-build -C", builder)
+        self.assertIn("SPIRV_SKIP_EXECUTABLES=ON", builder)
 
     def test_builder_keeps_ndk_sysroot_separate_from_dependency_staging(self):
         builder = BUILDER_PATH.read_text()
