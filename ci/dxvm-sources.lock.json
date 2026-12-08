@@ -32,6 +32,10 @@
     "xcb_proto": {
       "url": "https://gitlab.freedesktop.org/xorg/proto/xcbproto.git",
       "revision": "9e213c72b819b6a7c1ac060220be93d3cf94cfe1"
+    },
+    "xorgproto": {
+      "url": "https://gitlab.freedesktop.org/xorg/proto/xorgproto.git",
+      "revision": "67469711055522b8adb2d795b01e7ba98cb8816c"
     }
   }
 }
