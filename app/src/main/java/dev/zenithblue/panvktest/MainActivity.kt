@@ -81,7 +81,8 @@ enum class DriverType(val label: String) {
     BUNDLED("Bundled PanVK"),
     SYSTEM("System Vulkan"),
     IMPORTED("Imported .so"),
-    DXVM("DXVM wrapper")
+    DXVM("DXVM wrapper"),
+    DXVM_PANVK("DXVM via PanVK")
 }
 
 data class TestCase(
@@ -224,6 +225,10 @@ class MainActivity : ComponentActivity() {
                     val dxvmSo = File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so")
                     if (dxvmSo.exists()) DriverType.DXVM else DriverType.BUNDLED
                 }
+                "DXVM_PANVK" -> {
+                    val dxvmSo = File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so")
+                    if (dxvmSo.exists()) DriverType.DXVM_PANVK else DriverType.BUNDLED
+                }
                 else -> DriverType.BUNDLED
             }
             driverTypeState.value = loadedType
@@ -248,6 +253,10 @@ class MainActivity : ComponentActivity() {
                 "dxvm" -> {
                     driverTypeState.value = DriverType.DXVM
                     saveDriverSelection(DriverType.DXVM)
+                }
+                "dxvm_panvk", "dxvm-panvk" -> {
+                    driverTypeState.value = DriverType.DXVM_PANVK
+                    saveDriverSelection(DriverType.DXVM_PANVK)
                 }
             }
         }
@@ -694,6 +703,7 @@ class MainActivity : ComponentActivity() {
                     DriverType.SYSTEM -> "system"
                     DriverType.IMPORTED -> if (importedName?.endsWith("GitHub)") == true) "downloaded" else "imported"
                     DriverType.DXVM -> "dxvm"
+                    DriverType.DXVM_PANVK -> "dxvm-panvk"
                 }
                 val infoError = vkJsonObj?.optString("error")?.takeIf { it.isNotEmpty() }
                 val deviceCount = vkJsonObj?.optJSONArray("devices")?.length() ?: 0
@@ -851,7 +861,39 @@ class MainActivity : ComponentActivity() {
             DriverType.SYSTEM -> "/system/lib64/libvulkan.so"
             DriverType.IMPORTED -> File(filesDir, "imported/libimported.so").absolutePath
             DriverType.DXVM -> File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so").absolutePath
+            DriverType.DXVM_PANVK -> File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so").absolutePath
         }
+    }
+
+    // Env entries for DXVM-backed driver types. DXVM_PANVK steers
+    // DXVM's downstream driver to the bundled PanVK library through
+    // ADRENOTOOLS_DRIVER_PATH (DXVM honours it and falls back to a
+    // direct dlopen); plain DXVM leaves it unset so DXVM auto-detects
+    // the system Mali driver.
+    private fun dxvmEnvEntries(): List<String> {
+        val type = driverTypeState.value
+        if (type != DriverType.DXVM && type != DriverType.DXVM_PANVK) return emptyList()
+        val entries = mutableListOf<String>()
+        // DXVM's helper libraries must load globally before the
+        // wrapper itself (see runner.c preload_helpers). The list
+        // is staged at build time next to the wrapper.
+        try {
+            val names = assets.open("dxvm-preload-libs.txt").bufferedReader().readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { File(applicationInfo.nativeLibraryDir, it).absolutePath }
+                .filter { File(it).exists() }
+            if (names.isNotEmpty()) {
+                entries.add("PANPROBE_PRELOAD_LIBS=" + names.joinToString(":"))
+            }
+        } catch (e: Exception) {
+            // No DXVM helpers staged in this build; tests will
+            // surface the dlopen failure directly.
+        }
+        if (type == DriverType.DXVM_PANVK) {
+            entries.add("ADRENOTOOLS_DRIVER_PATH=" + getDriverPath(DriverType.BUNDLED))
+        }
+        return entries
     }
 
     private fun buildEnv(isDraw: Boolean): Array<String> {
@@ -867,24 +909,7 @@ class MainActivity : ComponentActivity() {
                 envList.add("PANDECODE_DUMP_FILE=stderr")
             }
         }
-        if (driverTypeState.value == DriverType.DXVM) {
-            // DXVM's helper libraries must load globally before the
-            // wrapper itself (see runner.c preload_helpers). The list
-            // is staged at build time next to the wrapper.
-            try {
-                val names = assets.open("dxvm-preload-libs.txt").bufferedReader().readLines()
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .map { File(applicationInfo.nativeLibraryDir, it).absolutePath }
-                    .filter { File(it).exists() }
-                if (names.isNotEmpty()) {
-                    envList.add("PANPROBE_PRELOAD_LIBS=" + names.joinToString(":"))
-                }
-            } catch (e: Exception) {
-                // No DXVM helpers staged in this build; tests will
-                // surface the dlopen failure directly.
-            }
-        }
+        envList.addAll(dxvmEnvEntries())
         if (isDraw) {
             envList.add("PT_FPS_MS=1000")
         }
@@ -1029,7 +1054,8 @@ class MainActivity : ComponentActivity() {
             holder.result = Native.swapchainTest(
                 getDriverPath(driverTypeState.value),
                 boundSurface,
-                logFile.absolutePath
+                logFile.absolutePath,
+                dxvmEnvEntries().toTypedArray()
             )
         }, "swapchain-test")
         thread.isDaemon = true
@@ -1336,7 +1362,7 @@ class MainActivity : ComponentActivity() {
             val bundledJson = remember { loadBundledDriverJson() }
 
             DriverType.entries
-                .filter { it != DriverType.DXVM ||
+                .filter { (it != DriverType.DXVM && it != DriverType.DXVM_PANVK) ||
                     File(applicationInfo.nativeLibraryDir, "libvulkan_wrapper.so").exists() }
                 .forEach { type ->
                 val isSelected = driverTypeState.value == type
@@ -1372,6 +1398,22 @@ class MainActivity : ComponentActivity() {
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (type == DriverType.DXVM) {
+                                Text(
+                                    "downstream: system Mali driver",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (type == DriverType.DXVM_PANVK) {
+                                Text(
+                                    "downstream: bundled PanVK",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (type == DriverType.BUNDLED && bundledJson != null && bundledJson.length() > 0) {
                                 val name = bundledJson.optString("name").takeIf { it.isNotEmpty() }
                                 val version = bundledJson.optString("displayVersion").takeIf { it.isNotEmpty() }
