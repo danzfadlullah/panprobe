@@ -178,7 +178,10 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
   export CC CXX AR STRIP
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
-  export LDFLAGS="-fuse-ld=lld"
+  # libtool's CCLD step only sees LDFLAGS, not CFLAGS: the cross
+  # target/sysroot must be repeated here or clang links for the host
+  # and ld.lld cannot find the Android crt objects.
+  export LDFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fuse-ld=lld"
   echo "=== stage: libxcb autogen (elapsed ${SECONDS}s) ==="
   if [ ! -f Makefile ]; then
   ./autogen.sh --host=aarch64-linux-android \
