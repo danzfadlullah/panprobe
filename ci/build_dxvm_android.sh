@@ -175,7 +175,13 @@ export ACLOCAL_PATH="$WORK/m4prefix/share/aclocal:${ACLOCAL_PATH:-}"
   # staged .pc files (libXau headers above all) resolve into the
   # staging sysroot instead of the host filesystem.
   export PATH="$WORK:$PATH"
-  export CC CXX AR STRIP
+  # libtool strips --target from CFLAGS/LDFLAGS in link mode
+  # (verified locally by logging compiler argv), so embed
+  # target/sysroot in CC/CXX themselves: every compile and link
+  # invocation then carries them.
+  export CC="$CC --target=$TARGET --sysroot=$ANDROID_SYSROOT"
+  export CXX="$CXX --target=$TARGET --sysroot=$ANDROID_SYSROOT"
+  export AR STRIP
   export CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC"
   export CXXFLAGS="$CFLAGS -stdlib=libc++"
   # libtool's CCLD step only sees LDFLAGS, not CFLAGS: the cross
