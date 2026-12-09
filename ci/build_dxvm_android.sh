@@ -44,6 +44,19 @@ PY
 )
   url="${source_fields[0]}"
   revision="${source_fields[1]}"
+  # Warm-cache fast path: a restored tree already at the pinned
+  # commit needs no fetch/checkout. Fetching and checking out the
+  # same revision anyway refreshes file mtimes after cache
+  # restore, which makes ninja/cmake rebuild nearly everything
+  # (measured ~165s of the warm run) despite the workdir cache.
+  if [ -d "$WORK/src/$destination/.git" ]; then
+    cached="$(git -C "$WORK/src/$destination" rev-parse 'HEAD^{commit}' 2>/dev/null || true)"
+    cached_expected="$(git -C "$WORK/src/$destination" rev-parse "$revision^{commit}" 2>/dev/null || true)"
+    if [ -n "$cached" ] && [ "$cached" = "$cached_expected" ]; then
+      echo "cached $key @ $cached, skipping fetch"
+      return 0
+    fi
+  fi
   echo "checkout $key <- $url @ $revision"
   git -C "$WORK/src" init -q "$destination"
   git -C "$WORK/src/$destination" remote set-url origin "$url" 2>/dev/null || \
@@ -245,8 +258,12 @@ if git -C "$WORK/src/mesa" apply --check \
      "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch" 2>/dev/null; then
   git -C "$WORK/src/mesa" apply \
     "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch"
-else
+elif git -C "$WORK/src/mesa" apply --check -R \
+     "$ROOT/ci/patches/bionic-vulkan-wrapper-dxvm.patch" 2>/dev/null; then
   echo "mesa bionic patch already applied (cached tree), skipping"
+else
+  echo "mesa bionic patch neither applies cleanly nor is already applied; failing"
+  exit 1
 fi
 if patch --dry-run -p1 -d "$WORK/src/DXVM/src/vulkan/dxvm" \
      < "$ROOT/ci/patches/dxvm-android-build-compat.patch" >/dev/null 2>&1; then

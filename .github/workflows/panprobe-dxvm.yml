@@ -94,6 +94,16 @@ jobs:
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865" \
             ci/build_dxvm_android.sh
 
+      - name: Restore Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml', 'build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts') }}
+          restore-keys: |
+            gradle-
+
       - name: Build PanProbe DXVM APK
         run: |
           ./gradlew --no-daemon :app:assembleDebug \
