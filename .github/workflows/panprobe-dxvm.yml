@@ -26,8 +26,26 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # The SDK (above all the NDK toolchain files) must keep its
+      # cache-restore mtimes across runs: reinstalling it every run
+      # makes toolchain files newer than every cached object, so
+      # CMake/Meson re-run and rebuild the world (~150s) even with
+      # a warm workdir cache. Key is static per package set; bump
+      # it when the package versions below change.
+      - name: Restore Android SDK cache
+        uses: actions/cache@v4
+        with:
+          path: .android-sdk
+          key: android-sdk-v1-36-29.0.14206865-cmake3.22.1-${{ runner.os }}
+
       - name: Accept Android SDK licenses and install build packages
         run: |
+          if [ -x "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ] \
+            && [ -x "$ANDROID_HOME/build-tools/36.0.0/zipalign" ] \
+            && [ -x "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            echo "Android SDK restored from cache, skipping install"
+            exit 0
+          fi
           tools_zip="$RUNNER_TEMP/commandlinetools-linux-15859902_latest.zip"
           curl --fail --location --silent --show-error \
             "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" \
