@@ -68,7 +68,7 @@ index da34c13..cedbf76 100644
      }
  
 diff --git a/dxvm_device.c b/dxvm_device.c
-index 57feb71..0ec9de0 100644
+index 57feb71..eff22a6 100644
 --- a/dxvm_device.c
 +++ b/dxvm_device.c
 @@ -75,7 +75,6 @@ const struct vk_device_extension_table dxvm_device_extensions =
@@ -189,7 +189,7 @@ index 57feb71..0ec9de0 100644
  }
  
  static VkAttachmentStoreOp
-@@ -2587,9 +2586,9 @@ dxvm_strip_pipeline_flags2(struct dxvm_device *wdev,
+@@ -2587,15 +2586,15 @@ dxvm_strip_pipeline_flags2(struct dxvm_device *wdev,
     bool removed = false;
  
     for (const VkBaseInStructure *item = *head_ptr; item; item = item->pNext) {
@@ -202,6 +202,22 @@ index 57feb71..0ec9de0 100644
           WLOG("Stripping VkPipelineCreateFlags2CreateInfo (flags=0x%llx)",
                (unsigned long long) flags2->flags);
           removed = true;
+          continue;
+       }
+-      size_t item_size = vk_structure_type_size(item->sType);
++      size_t item_size = vk_structure_type_size((const struct VkBaseInStructure *)item);
+       if (item_size == 0) {
+          continue;
+       }
+@@ -2648,7 +2647,7 @@ dxvm_resolve_chained_shader_module(struct dxvm_device *wdev,
+    for (const VkBaseInStructure *item = stage->pNext; item; item = item->pNext) {
+       if (item->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO)
+          continue;
+-      size_t item_size = vk_structure_type_size(item->sType);
++      size_t item_size = vk_structure_type_size((const struct VkBaseInStructure *)item);
+       if (item_size == 0) {
+          WLOGE("Dropping unknown pNext struct %d while emulating maintenance5",
+                (int) item->sType);
 @@ -2692,7 +2691,7 @@ dxvm_patch_pipeline_dxvk3(struct dxvm_device *wdev,
     VkBaseInStructure *head = NULL;
     VkBaseInStructure *tail = NULL;
