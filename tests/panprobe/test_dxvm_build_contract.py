@@ -53,11 +53,21 @@ class DxvmBuildContractTests(unittest.TestCase):
         self.assertNotIn("libxcb-sync.so", builder)
         self.assertNotIn("x11-stubs", builder)
 
-    def test_builder_does_not_package_mesa_android_link_stubs(self):
+    def test_builder_packages_only_cutils_and_hardware_android_stubs(self):
+        # The wrapper's DT_NEEDED includes libcutils/libhardware,
+        # which are absent from the NDK public sysroot. Stage only
+        # those two android_stub libraries as preload helpers (the
+        # bionic patch makes their hw_get_module/property_get
+        # stubs fail safely); log/nativewindow/sync stubs must
+        # never shadow the real system libraries.
         builder = BUILDER_PATH.read_text()
 
-        self.assertNotIn('src/android_stub/libcutils.so" "$DEPS/', builder)
-        self.assertNotIn('src/android_stub/libhardware.so" "$DEPS/', builder)
+        self.assertIn('src/android_stub/libcutils.so" "$DEPS/', builder)
+        self.assertIn('src/android_stub/libhardware.so" "$DEPS/', builder)
+        self.assertNotIn('src/android_stub/liblog.so" "$DEPS/', builder)
+        self.assertNotIn('src/android_stub/libnativewindow.so" "$DEPS/', builder)
+        self.assertNotIn('src/android_stub/libsync.so" "$DEPS/', builder)
+        self.assertNotIn('src/android_stub/libbacktrace.so" "$DEPS/', builder)
 
     def test_builder_does_not_assume_private_android_libraries_are_accessible(self):
         builder = BUILDER_PATH.read_text()

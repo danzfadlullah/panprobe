@@ -740,3 +740,44 @@ index a9cc79f..2e52711 100644
     struct AHardwareBuffer *ahardware_buffer;
  #endif
  };
+diff --git a/src/android_stub/cutils_stub.cpp b/src/android_stub/cutils_stub.cpp
+index 449ae26..13de28c 100644
+--- a/src/android_stub/cutils_stub.cpp
++++ b/src/android_stub/cutils_stub.cpp
+@@ -1,11 +1,18 @@
+ #include <cutils/properties.h>
+ #include <cutils/trace.h>
+ 
++#include <string.h>
++
+ extern "C" {
+ 
+ int
+ property_get(const char *key, char *value, const char *default_value)
+ {
++   if (default_value && value) {
++      strncpy(value, default_value, PROP_VALUE_MAX - 1);
++      value[PROP_VALUE_MAX - 1] = '\0';
++      return (int)strlen(value);
++   }
+    return 0;
+ }
+ 
+diff --git a/src/android_stub/hardware_stub.cpp b/src/android_stub/hardware_stub.cpp
+index 4cb973f..498e2dd 100644
+--- a/src/android_stub/hardware_stub.cpp
++++ b/src/android_stub/hardware_stub.cpp
+@@ -4,7 +4,12 @@ extern "C" {
+ 
+ int hw_get_module(const char *id, const struct hw_module_t **module)
+ {
+-   return 0;
++   /* Report failure: callers (u_gralloc_*) treat a zero return as a
++    * valid module and dereference it, so returning 0 without
++    * setting *module would crash. -1 takes their error path. */
++   (void)id;
++   (void)module;
++   return -1;
+ }
+ 
+ }
