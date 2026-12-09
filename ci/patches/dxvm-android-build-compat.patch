@@ -68,7 +68,7 @@ index da34c13..cedbf76 100644
      }
  
 diff --git a/dxvm_device.c b/dxvm_device.c
-index 57feb71..c97a87d 100644
+index 57feb71..0ec9de0 100644
 --- a/dxvm_device.c
 +++ b/dxvm_device.c
 @@ -75,7 +75,6 @@ const struct vk_device_extension_table dxvm_device_extensions =
@@ -79,6 +79,17 @@ index 57feb71..c97a87d 100644
     .EXT_robustness2 = true,
     .EXT_depth_clip_enable = true,
  };
+@@ -450,8 +449,8 @@ DXVM_GetDeviceQueue2(VkDevice _device, const VkDeviceQueueInfo2* pQueueInfo,
+  * core layout from it. */
+ static VKAPI_ATTR void VKAPI_CALL
+ dxvm_emulated_GetDeviceImageSubresourceLayoutKHR(VkDevice _device,
+-                                        const VkDeviceImageSubresourceInfo *pInfo,
+-                                        VkSubresourceLayout2 *pLayout)
++                                        const VkDeviceImageSubresourceInfoKHR *pInfo,
++                                        VkSubresourceLayout2KHR *pLayout)
+ {
+    VK_FROM_HANDLE(dxvm_device, device, _device);
+    if (!pLayout)
 @@ -858,7 +857,7 @@ DXVM_CmdExecuteCommands(VkCommandBuffer commandBuffer,
   * requiresDedicatedAllocation is left untouched. */
  static void clear_dedicated_preference(VkMemoryRequirements2* pMemoryRequirements)
@@ -178,6 +189,19 @@ index 57feb71..c97a87d 100644
  }
  
  static VkAttachmentStoreOp
+@@ -2587,9 +2586,9 @@ dxvm_strip_pipeline_flags2(struct dxvm_device *wdev,
+    bool removed = false;
+ 
+    for (const VkBaseInStructure *item = *head_ptr; item; item = item->pNext) {
+-      if (item->sType == VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO) {
+-         const VkPipelineCreateFlags2CreateInfo *flags2 =
+-            (const VkPipelineCreateFlags2CreateInfo *) item;
++      if (item->sType == VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR) {
++         const VkPipelineCreateFlags2CreateInfoKHR *flags2 =
++            (const VkPipelineCreateFlags2CreateInfoKHR *) item;
+          WLOG("Stripping VkPipelineCreateFlags2CreateInfo (flags=0x%llx)",
+               (unsigned long long) flags2->flags);
+          removed = true;
 @@ -2692,7 +2691,7 @@ dxvm_patch_pipeline_dxvk3(struct dxvm_device *wdev,
     VkBaseInStructure *head = NULL;
     VkBaseInStructure *tail = NULL;
