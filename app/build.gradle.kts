@@ -168,6 +168,17 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // The DXVM verifier compares packaged .so bytes against
+            // the exact build inputs; AGP's stripDebugDebugSymbols
+            // would alter them. Keep symbols for the DXVM payload
+            // (wrapper + staged helpers) only.
+            keepDebugSymbols += "**/libvulkan_wrapper.so"
+            keepDebugSymbols += "**/libxcb.so"
+            keepDebugSymbols += "**/libXau_so6.so"
+            keepDebugSymbols += "**/libdrm.so"
+            keepDebugSymbols += "**/libc++_shared.so"
+            keepDebugSymbols += "**/libcutils.so"
+            keepDebugSymbols += "**/libhardware.so"
         }
     }
 }
