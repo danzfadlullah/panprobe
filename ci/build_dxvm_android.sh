@@ -105,15 +105,28 @@ export PKG_CONFIG_LIBDIR="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/pkgconfig:
 # call the real pkg-config by absolute path; a bare "pkg-config" inside
 # it re-enters the wrapper forever (the 3-hour CI hang).
 REAL_PKG_CONFIG="$(command -v pkg-config)"
-cat > "$WORK/pkg-config" <<EOF
+# Rewrite generated config files only when their content changed:
+# bumping their mtime every run makes meson/cmake regenerate and
+# rebuild everything despite a warm cache.
+write_if_changed() {
+  local file="$1"
+  if [ -f "$file" ] && cmp -s "$file.tmp" "$file"; then
+    rm -f "$file.tmp"
+  else
+    mv "$file.tmp" "$file"
+  fi
+}
+cat > "$WORK/pkg-config.tmp" <<EOF
 #!/usr/bin/env bash
 exec env PKG_CONFIG_SYSROOT_DIR="$DEPS_SYSROOT" \
   PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR" \
   "$REAL_PKG_CONFIG" "\$@"
 EOF
+chmod +x "$WORK/pkg-config.tmp"
+write_if_changed "$WORK/pkg-config"
 chmod +x "$WORK/pkg-config"
 
-cat > "$WORK/android-cross.ini" <<EOF
+cat > "$WORK/android-cross.ini.tmp" <<EOF
 [binaries]
 c = ['ccache', '$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
 cpp = ['ccache', '$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
@@ -137,6 +150,7 @@ cpu_family = 'aarch64'
 cpu = 'aarch64'
 endian = 'little'
 EOF
+write_if_changed "$WORK/android-cross.ini"
 
 echo "=== stage: xcb-proto (elapsed ${SECONDS}s) ==="
 if [ ! -f "$DEPS_SYSROOT/usr/share/xcb/xproto.xml" ]; then
@@ -229,8 +243,10 @@ echo "=== stage: SPIRV-Tools (cmake) (elapsed ${SECONDS}s) ==="
 # cross-compile with the NDK CMake toolchain and build just those
 # four targets in parallel.
 SPV="$WORK/src/SPIRV-Tools"
-rm -rf "$SPV/external/spirv-headers"
-ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
+if [ "$(readlink "$SPV/external/spirv-headers" || true)" != "$WORK/src/SPIRV-Headers" ]; then
+  rm -rf "$SPV/external/spirv-headers"
+  ln -s "$WORK/src/SPIRV-Headers" "$SPV/external/spirv-headers"
+fi
 if [ ! -f "$BUILD/spirv-tools/CMakeCache.txt" ]; then
 cmake -S "$SPV" -B "$BUILD/spirv-tools" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -279,7 +295,7 @@ fi
 rm -rf "$WORK/src/mesa/src/vulkan/dxvm"
 cp -a "$WORK/src/DXVM/src/vulkan/dxvm" "$WORK/src/mesa/src/vulkan/dxvm"
 
-cat > "$WORK/mesa-cross.ini" <<EOF
+cat > "$WORK/mesa-cross.ini.tmp" <<EOF
 [binaries]
 c = ['ccache', '$CC', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT']
 cpp = ['ccache', '$CXX', '--target=$TARGET', '--sysroot=$ANDROID_SYSROOT', '-stdlib=libc++']
@@ -303,6 +319,7 @@ cpu_family = 'aarch64'
 cpu = 'aarch64'
 endian = 'little'
 EOF
+write_if_changed "$WORK/mesa-cross.ini"
 
 echo "=== stage: mesa configure (elapsed ${SECONDS}s) ==="
 cd "$WORK/src/mesa"

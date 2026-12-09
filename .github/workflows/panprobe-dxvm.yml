@@ -86,6 +86,15 @@ jobs:
           restore-keys: |
             dxvm-work-
 
+      # Cache restore does not preserve a useful mtime ordering
+      # (and regenerated build files look newer than objects), so
+      # ninja/cmake would rebuild everything. Mark cached build
+      # outputs newest; genuine input changes (newer patched
+      # sources, changed command lines) still trigger rebuilds.
+      - name: Refresh cached build output timestamps
+        run: |
+          find .dxvm-work/build .dxvm-work/build-dxvm-android -type f \( -name '*.o' -o -name '*.a' -o -name '*.so' -o -name '*.so.*' \) -exec touch {} + 2>/dev/null || true
+
       - name: Build DXVM wrapper and helper libraries from source
         id: dxvm
         env:
