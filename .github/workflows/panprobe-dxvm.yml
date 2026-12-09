@@ -106,7 +106,7 @@ jobs:
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --wrapper "${{ steps.dxvm.outputs.dxvm_so }}" \
             --deps "${{ steps.dxvm.outputs.dxvm_deps_dir }}" \
-            --panvk-sha256 "$(python3 -c 'import json; print(json.load(open("bundled-driver.json"))["sha256"])')" \
+            --panvk-sha256 "$(python3 -c 'import json; print(json.load(open("bundled-driver.json"))["release"]["sha256"])')" \
             --zipalign "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
             --ndk-sysroot "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/33" \
             --summary "$GITHUB_STEP_SUMMARY"
