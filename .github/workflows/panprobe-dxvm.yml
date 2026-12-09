@@ -135,7 +135,8 @@ jobs:
         run: |
           ./gradlew --no-daemon :app:assembleDebug \
             "-PdxvmSo=${{ steps.dxvm.outputs.dxvm_so }}" \
-            "-PdxvmDepsDir=${{ steps.dxvm.outputs.dxvm_deps_dir }}"
+            "-PdxvmDepsDir=${{ steps.dxvm.outputs.dxvm_deps_dir }}" \
+            "-PappIdSuffix=.dxvm"
 
       - name: Verify APK and write provenance summary
         run: |
@@ -166,7 +167,7 @@ jobs:
           # overwritten by every successful build instead of minting a
           # new tag per run.
           TAG="dxvm-dev"
-          NOTES="PanProbe DXVM debug build ${{ github.run_number }} from commit ${{ github.sha }}.
+          NOTES="PanProbe DXVM debug build ${{ github.run_number }} from commit ${{ github.sha }}. Installs side-by-side with the original PanProbe as dev.zenithblue.panvktest.dxvm.
 
           Debug APK with DXVM (pinned sources, see ci/dxvm-sources.lock.json) selectable as the
           DXVM wrapper driver type; the bundled PanVK driver remains the default.
