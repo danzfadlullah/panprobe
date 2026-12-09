@@ -309,7 +309,15 @@ readelf -h "$OUT" | grep -q 'AArch64' || {
 
 install -m 0644 "$OUT" "$PAYLOAD/libvulkan_wrapper.so"
 install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libxcb.so" "$DEPS/"
-install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libXau.so.6" "$DEPS/libXau_so6.so"
+# Meson installs the versioned name plus symlinks; some installs
+# only land libXau.so. Its SONAME is libXau.so.6 either way, and
+# plain install dereferences the symlink to the real contents.
+XAU_LIB="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libXau.so.6"
+if [ ! -e "$XAU_LIB" ]; then
+  XAU_LIB="$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libXau.so"
+fi
+ls -l "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/" | grep -i xau || true
+install -m 0644 "$XAU_LIB" "$DEPS/libXau_so6.so"
 install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libdrm.so" "$DEPS/"
 install -m 0644 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$DEPS/"
 
