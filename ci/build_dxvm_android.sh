@@ -320,6 +320,17 @@ ls -l "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/" | grep -i xau || true
 install -m 0644 "$XAU_LIB" "$DEPS/libXau_so6.so"
 install -m 0644 "$DEPS_SYSROOT/usr/lib/aarch64-linux-android/libdrm.so" "$DEPS/"
 install -m 0644 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$DEPS/"
+# The pinned mesa links libcutils/libhardware through its
+# android_stub no-op implementations (property/trace and
+# hw_get_module). They are private platform libraries absent
+# from the NDK public sysroot, so stage the stubs as preload
+# helpers: the loader then resolves the wrapper's DT_NEEDED to
+# the already-loaded objects by SONAME, mirroring the fork's
+# Termux runtime (which keeps android_stub on RUNPATH). The
+# remaining stub names (log/nativewindow/sync) are NDK-public
+# and resolve to the real system libraries on device.
+install -m 0644 "$BUILD-dxvm-android/src/android_stub/libcutils.so" "$DEPS/"
+install -m 0644 "$BUILD-dxvm-android/src/android_stub/libhardware.so" "$DEPS/"
 
 # Remove any build-host RUNPATH before the wrapper is staged in the APK.
 patchelf --remove-rpath "$PAYLOAD/libvulkan_wrapper.so"
